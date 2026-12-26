@@ -2,7 +2,7 @@
 
 - **ID**: `0001`
 - **Status**: `in_progress`
-- **Progress**: `15/28 steps`
+- **Progress**: `20/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -55,17 +55,17 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 - [x] `P2.6`: Integration test suite with real `.wasm` modules (infinite loop, OOM `memory.grow`, cross-function isolation, denied permissions, large `raw` binary transfer, async host calls).
   - **Verification criteria**: Full `cargo test -p rnx-core` suite passes.
 
-## Phase 3 — Web Core (`crates/rnx-wasm`) and `react-native-web` Adapter (`0/5`)
+## Phase 3 — Web Core (`crates/rnx-wasm`) and `react-native-web` Adapter (`5/5`)
 
-- [ ] `P3.1`: Compile `rnx-core` to WASM in `crates/rnx-wasm` (`wasm-bindgen`), exposing the ZIP/Manifest/SHA-256/Ed25519 validator and resumable `wasmi` runtime (fallback).
+- [x] `P3.1`: Compile `rnx-core` to WASM in `crates/rnx-wasm` (`wasm-bindgen`), exposing the ZIP/Manifest/SHA-256/Ed25519 validator and resumable `wasmi` runtime (fallback).
   - **Verification criteria**: Clean `wasm32-unknown-unknown` build with JS-side validation and execution smoke tests passing.
-- [ ] `P3.2`: Implement Web `StorageBackend`: **OPFS** for files/assets (atomic extraction and `Blob` URLs with `revokeObjectURL` cleanup) + **IndexedDB** for ACID registry transactions.
+- [x] `P3.2`: Implement Web `StorageBackend`: **OPFS** for files/assets (atomic extraction and `Blob` URLs with `revokeObjectURL` cleanup) + **IndexedDB** for ACID registry transactions.
   - **Verification criteria**: Tests cover install, asset reads, atomic upgrade, and cleanup on error/uninstall.
-- [ ] `P3.3`: Implement isolated Web Worker pool + `postMessage(callId)` RPC protocol with `Transferable` buffers, module memory-limit inspection, and `worker.terminate()` timeouts.
+- [x] `P3.3`: Implement isolated Web Worker pool + `postMessage(callId)` RPC protocol with `Transferable` buffers, module memory-limit inspection, and `worker.terminate()` timeouts.
   - **Verification criteria**: Tests confirm zero-copy `ArrayBuffer` transfers, `callId` correlation, and clean termination on timeout.
-- [ ] `P3.4`: Integrate native WASM execution with **JSPI** (`WebAssembly.Suspending`) and transparent detection/fallback to resumable `wasmi` on browsers without JSPI (keeping pure functions on native WASM).
+- [x] `P3.4`: Integrate native WASM execution with **JSPI** (`WebAssembly.Suspending`) and transparent detection/fallback to resumable `wasmi` on browsers without JSPI (keeping pure functions on native WASM).
   - **Verification criteria**: Tests pass on both JSPI and resumable `wasmi` fallback paths without `SharedArrayBuffer`.
-- [ ] `P3.5`: Automated real-browser test suite (including the same malicious ZIP corpus, OPFS+IDB, and async host calls without `SharedArrayBuffer`).
+- [x] `P3.5`: Automated real-browser test suite (including the same malicious ZIP corpus, OPFS+IDB, and async host calls without `SharedArrayBuffer`).
   - **Verification criteria**: Full Web test suite passes.
 
 ## Phase 4 — React Native New Architecture Native Integration (iOS and Android) (`0/4`)

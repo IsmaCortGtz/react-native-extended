@@ -4,6 +4,16 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 3 (crates/rnx-wasm and react-native-web adapter)
+- **Summary**:
+  - `0001/P3.1` (`2e4043a`): installed `wasm32-unknown-unknown` and `wasm-bindgen-cli 0.2.131`; built `crates/rnx-wasm` (`bridge.rs`, `lib.rs`, `getrandom/js` on `wasm32`) exposing `validateExtensionZip`, `inspectWasmModule`, and `ResumableWasmRuntime`/`ResumableStepHandle`; added `scripts/build-wasm.mjs`, `scripts/smoke-wasm.mjs`, and `rnx-test-utils` `export_corpus` example.
+  - `0001/P3.2` (`737ad2e`): added shared `src/types.ts` and `WebStorageBackend` (`RnxIndexedDbRegistry`, `OpfsFileStore`, `BlobUrlRegistry`) with immutable slot writes, ACID commits, and automatic Blob URL revocation; enabled `allowImportingTsExtensions` in `tsconfig.base.json`.
+  - `0001/P3.3` (`ef18d33`): added Web `abi.ts`, pure-TS binary `wasmInspect.ts` (enforcing explicit `max` memory on Web), `worker/protocol.ts`, and `WebWorkerPool` (zero-copy `Transferable` `ArrayBuffer` RPC, dynamic `onPermissionCheck`, `maxHostCalls`, `worker.terminate()` timeouts with clean recreation).
+  - `0001/P3.4` (`7e47301`): added `worker/jspi.ts`, `worker/executor.ts`, `worker/entry.ts`, and `WebExtensionRuntime` supporting native WASM for pure functions, native WASM + JSPI (`WebAssembly.Suspending`/`promising`) for async host calls, and lazily loaded resumable `wasmi` fallback (`rnx-wasm`).
+  - `0001/P3.5` (`2a82a42`): added `playwright-core`, `esbuild`, `@msgpack/msgpack`, and `pnpm test:web` executing 6 suites inside real headless Google Chrome 159 with no `COOP`/`COEP` headers (`crossOriginIsolated === false`).
+- **Verification**: `pnpm format && pnpm rust:fmt && pnpm check && pnpm wasm:smoke && pnpm test:web` passed with 0 errors and 0 warnings (`rnx-core`: 30 + 8 + 8, `rnx-wasm`: 3, `rnx-test-utils`: 6, `rnx-ffi`: 1, Node smoke passed, 6/6 real-browser Chrome tests passed).
+- **Next step**: Start `0001/P4.1` (C FFI layer in `crates/rnx-ffi`).
+
 ## 2026-12-26 — Completed Phase 2 (crates/rnx-core wasmi runtime)
 - **Summary**:
   - `0001/P2.1` (`a6cc509`): added `wasmi 2.0.6` (no `memory64`) and `rmp-serde 1.3.1`; built `runtime/mod.rs` and `runtime/cache.rs` (`CompiledModule`, `ModuleCache`, `instantiate_isolated`) plus `stateful_counter_wasm` and `echo_wasm_with_max_pages` fixtures.
