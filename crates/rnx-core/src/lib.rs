@@ -3,6 +3,7 @@
 pub mod config;
 pub mod error;
 pub mod manifest;
+pub mod zip;
 
 /// Current crate version exported for cross-layer checks.
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
