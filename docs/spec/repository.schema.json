@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://react-native-extended.dev/schemas/repository/v1.json",
+  "title": "react-native-extended Repository Index v1",
+  "description": "Schema for repository.json returned by remote extension repositories.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "repository", "extensions"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Repository index schema version. Must be 1."
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/safeId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "publicKeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ed25519PublicKey"
+          },
+          "uniqueItems": true,
+          "description": "Informational list of publisher Ed25519 public keys. Under the 'pinned' signature policy, only host-configured keys are trusted."
+        }
+      }
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/extensionEntry"
+      }
+    }
+  },
+  "$defs": {
+    "safeId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$"
+    },
+    "semver": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 128,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+    },
+    "semverReq": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ed25519PublicKey": {
+      "type": "string",
+      "minLength": 44,
+      "maxLength": 44,
+      "pattern": "^[A-Za-z0-9+/]{43}=$"
+    },
+    "permission": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$"
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["ios", "android", "web"]
+    },
+    "extensionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "author", "latestVersion", "releases"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/safeId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "latestVersion": {
+          "$ref": "#/$defs/semver"
+        },
+        "releases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/releaseEntry"
+          }
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "license": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "iconUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "releaseEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "downloadUrl",
+        "sha256",
+        "size",
+        "requiredLibraryVersion",
+        "requiredAppVersion"
+      ],
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "downloadUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Exact .zip archive size in bytes."
+        },
+        "requiredLibraryVersion": {
+          "$ref": "#/$defs/semverReq"
+        },
+        "requiredAppVersion": {
+          "$ref": "#/$defs/semverReq"
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/platform"
+          },
+          "uniqueItems": true
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/permission"
+          },
+          "uniqueItems": true
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "changelog": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "deprecated": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

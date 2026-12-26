@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://react-native-extended.dev/schemas/manifest/v1.json",
+  "title": "react-native-extended Extension Manifest v1",
+  "description": "Schema for manifest.json inside a react-native-extended .zip extension package.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestVersion",
+    "id",
+    "name",
+    "version",
+    "author",
+    "requiredLibraryVersion",
+    "requiredAppVersion"
+  ],
+  "properties": {
+    "manifestVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest schema version. Must be 1."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$",
+      "description": "Globally unique extension identifier (e.g., com.example.audio-converter). Forbids slashes, '..' segments, and leading/trailing punctuation."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Human-readable extension name."
+    },
+    "version": {
+      "$ref": "#/$defs/semver",
+      "description": "Strict SemVer 2.0.0 version of the extension."
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Author or organization publishing the extension."
+    },
+    "requiredLibraryVersion": {
+      "$ref": "#/$defs/semverReq",
+      "description": "SemVer version requirement for react-native-extended (semver::VersionReq syntax)."
+    },
+    "requiredAppVersion": {
+      "$ref": "#/$defs/semverReq",
+      "description": "SemVer version requirement for the host application (semver::VersionReq syntax)."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "Short summary of what the extension provides."
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512,
+      "description": "Project homepage URL."
+    },
+    "repository": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512,
+      "description": "Source repository URL."
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "SPDX license identifier or license name."
+    },
+    "keywords": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "maxItems": 16,
+      "uniqueItems": true,
+      "description": "Searchable keywords for catalog discovery."
+    },
+    "icon": {
+      "$ref": "#/$defs/relativePath",
+      "description": "Relative POSIX path to an icon file. Semantic rule: must reference an entry declared in assets."
+    },
+    "permissions": {
+      "$ref": "#/$defs/permissionList",
+      "default": [],
+      "description": "Top-level permissions declared by the extension. Function permissions must be a subset of this list."
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assetEntry"
+      },
+      "default": [],
+      "description": "Static asset files included in the extension package."
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/functionEntry"
+      },
+      "default": [],
+      "description": "Isolated WASM functions (one .wasm module per function) included in the extension package."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional application-defined metadata object."
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 128,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+      "description": "Strict SemVer 2.0.0 version string."
+    },
+    "semverReq": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "SemVer requirement range using semver::VersionReq syntax (e.g., ^0.1.0, >=0.1.0, <1.0.0)."
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 digest (64 characters)."
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(\\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)(/\\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+      "description": "Normalized relative POSIX archive path without leading '/', '\\', empty segments, '.', or '..' segments."
+    },
+    "wasmPath": {
+      "type": "string",
+      "minLength": 6,
+      "maxLength": 256,
+      "pattern": "^(\\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)(/\\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.wasm$",
+      "description": "Normalized relative POSIX archive path ending in .wasm."
+    },
+    "permission": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+      "description": "Dot-delimited capability identifier (e.g., storage.read, network.fetch)."
+    },
+    "permissionList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/permission"
+      },
+      "uniqueItems": true
+    },
+    "codec": {
+      "type": "string",
+      "enum": ["raw", "msgpack", "json"],
+      "description": "ABI v1 payload codec."
+    },
+    "assetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "size"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Exact uncompressed byte size of the asset file."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional MIME type hint (e.g., image/png, application/octet-stream)."
+        }
+      }
+    },
+    "functionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path", "sha256", "size"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}$",
+          "description": "Unique exported function name within this extension."
+        },
+        "path": {
+          "$ref": "#/$defs/wasmPath"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 8,
+          "description": "Exact uncompressed byte size of the .wasm file (at least the 8-byte WASM header)."
+        },
+        "codec": {
+          "$ref": "#/$defs/codec",
+          "default": "json",
+          "description": "Default codec for both input and output when inputCodec/outputCodec are omitted."
+        },
+        "inputCodec": {
+          "$ref": "#/$defs/codec",
+          "description": "Optional override codec for request payloads."
+        },
+        "outputCodec": {
+          "$ref": "#/$defs/codec",
+          "description": "Optional override codec for response payloads."
+        },
+        "permissions": {
+          "$ref": "#/$defs/permissionList",
+          "description": "Optional per-function permission subset. Must be a subset of root permissions. When omitted, inherits root permissions; when [], grants zero permissions."
+        },
+        "usesAsyncHostCalls": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hint indicating the module invokes async host functions (used by Web runtimes to select JSPI or resumable wasmi fallback)."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Short human-readable description of the function."
+        }
+      }
+    }
+  }
+}

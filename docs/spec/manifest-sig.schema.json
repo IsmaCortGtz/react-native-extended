@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://react-native-extended.dev/schemas/manifest-sig/v1.json",
+  "title": "react-native-extended Manifest Signature v1",
+  "description": "Schema for optional manifest.sig placed at the root of an extension .zip archive. Signed over the exact raw bytes of manifest.json using Ed25519.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "algorithm", "publicKey", "signature"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Signature envelope version. Must be 1."
+    },
+    "algorithm": {
+      "type": "string",
+      "const": "ed25519",
+      "description": "Cryptographic signature algorithm. Must be 'ed25519'."
+    },
+    "publicKey": {
+      "type": "string",
+      "minLength": 44,
+      "maxLength": 44,
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Standard base64 encoding (with padding) of the raw 32-byte Ed25519 public key. The validator always computes the key fingerprint as lowercase hex SHA-256 of these 32 decoded bytes."
+    },
+    "signature": {
+      "type": "string",
+      "minLength": 88,
+      "maxLength": 88,
+      "pattern": "^[A-Za-z0-9+/]{86}==$",
+      "description": "Standard base64 encoding (with padding) of the raw 64-byte Ed25519 signature over the exact raw bytes of manifest.json."
+    }
+  }
+}
