@@ -1,0 +1,28 @@
+# Rust
+target/
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+
+# WASM build outputs
+pkg/
+
+# Mobile local build artifacts
+ios/build/
+android/build/
+android/.gradle/
+*.xcframework/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
