@@ -2,6 +2,7 @@
 //! resumable host calls (`ADR-001`–`ADR-004`).
 
 pub mod cache;
+pub mod limits;
 
 use wasmi::{Config, Engine};
 

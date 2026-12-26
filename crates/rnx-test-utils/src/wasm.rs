@@ -459,3 +459,51 @@ pub fn stateful_counter_wasm() -> Vec<u8> {
 "#;
     wat::parse_str(WAT).expect("valid stateful_counter_wasm WAT")
 }
+
+/// Returns a deterministic ABI v1 module whose `rnx_invoke` loops forever until stopped by fuel,
+/// timeout, or abort.
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn infinite_loop_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (memory (export "memory") 1 2)
+  (func (export "rnx_abi_version") (result i32) (i32.const 1))
+  (func (export "rnx_alloc") (param i32) (result i32) (i32.const 1024))
+  (func (export "rnx_dealloc") (param i32 i32))
+  (func (export "rnx_invoke") (param i32 i32) (result i64)
+    (loop $spin
+      (br $spin)
+    )
+    (i64.const 0)
+  )
+)
+"#;
+    wat::parse_str(WAT).expect("valid infinite_loop_wasm WAT")
+}
+
+/// Returns a deterministic ABI v1 module without a declared memory `max` whose `rnx_invoke`
+/// tries to grow linear memory beyond typical host limits (`+1024` pages).
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn oom_memory_grow_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (memory (export "memory") 1)
+  (func (export "rnx_abi_version") (result i32) (i32.const 1))
+  (func (export "rnx_alloc") (param i32) (result i32) (i32.const 1024))
+  (func (export "rnx_dealloc") (param i32 i32))
+  (func (export "rnx_invoke") (param i32 i32) (result i64)
+    (drop (memory.grow (i32.const 1024)))
+    (i64.const 0)
+  )
+)
+"#;
+    wat::parse_str(WAT).expect("valid oom_memory_grow_wasm WAT")
+}
