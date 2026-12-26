@@ -1,6 +1,7 @@
 //! Sandboxed `wasmi` runtime enforcing ABI v1 isolation, resource limits, permissions, and
 //! resumable host calls (`ADR-001`–`ADR-004`).
 
+pub mod abi;
 pub mod cache;
 pub mod limits;
 
