@@ -507,3 +507,150 @@ pub fn oom_memory_grow_wasm() -> Vec<u8> {
 "#;
     wat::parse_str(WAT).expect("valid oom_memory_grow_wasm WAT")
 }
+
+/// Returns a deterministic ABI v1 module that chains two `"rnx_host"` imports:
+/// `kv.get` followed by `kv.transform` (feeding the first response payload into the second call).
+/// If `kv.get` returns a `Response Error` envelope, it is returned immediately.
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn host_call_chain_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (import "rnx_host" "kv.get" (func $kv_get (param i32 i32) (result i64)))
+  (import "rnx_host" "kv.transform" (func $kv_transform (param i32 i32) (result i64)))
+  (memory (export "memory") 1 4)
+  (global $bump (mut i32) (i32.const 1024))
+
+  (func (export "rnx_abi_version") (result i32) (i32.const 1))
+
+  (func $rnx_alloc (export "rnx_alloc") (param $size i32) (result i32)
+    (local $ptr i32)
+    (local $aligned i32)
+    (local $end i32)
+    (local $cur_pages i32)
+    (local $mem_bytes i32)
+    (local $needed_pages i32)
+    (if (i32.or (i32.eqz (local.get $size)) (i32.gt_u (local.get $size) (i32.const 262144)))
+      (then (return (i32.const 0)))
+    )
+    (local.set $aligned (i32.and (i32.add (local.get $size) (i32.const 7)) (i32.const -8)))
+    (local.set $ptr (global.get $bump))
+    (local.set $end (i32.add (local.get $ptr) (local.get $aligned)))
+    (if (i32.or (i32.lt_u (local.get $end) (local.get $ptr)) (i32.gt_u (local.get $end) (i32.const 262144)))
+      (then (return (i32.const 0)))
+    )
+    (local.set $cur_pages (memory.size))
+    (local.set $mem_bytes (i32.shl (local.get $cur_pages) (i32.const 16)))
+    (if (i32.gt_u (local.get $end) (local.get $mem_bytes))
+      (then
+        (local.set $needed_pages
+          (i32.sub
+            (i32.shr_u (i32.add (local.get $end) (i32.const 65535)) (i32.const 16))
+            (local.get $cur_pages)
+          )
+        )
+        (if (i32.eq (memory.grow (local.get $needed_pages)) (i32.const -1))
+          (then (return (i32.const 0)))
+        )
+      )
+    )
+    (global.set $bump (local.get $end))
+    (local.get $ptr)
+  )
+
+  (func (export "rnx_dealloc") (param $ptr i32) (param $size i32))
+
+  (func (export "rnx_invoke") (param $req_ptr i32) (param $req_len i32) (result i64)
+    (local $packed i64)
+    (local $p1 i32)
+    (local $l1 i32)
+    (local.set $packed (call $kv_get (local.get $req_ptr) (local.get $req_len)))
+    (local.set $p1 (i32.wrap_i64 (i64.shr_u (local.get $packed) (i64.const 32))))
+    (local.set $l1 (i32.wrap_i64 (local.get $packed)))
+    (if (i32.or (i32.eqz (local.get $p1)) (i32.lt_u (local.get $l1) (i32.const 8)))
+      (then (return (local.get $packed)))
+    )
+    ;; Propagate error responses without calling kv.transform
+    (if (i32.eq (i32.load8_u (i32.add (local.get $p1) (i32.const 1))) (i32.const 2))
+      (then (return (local.get $packed)))
+    )
+    ;; Flip kind from Response OK (1) to Request (0) for the second host call
+    (i32.store8 (i32.add (local.get $p1) (i32.const 1)) (i32.const 0))
+    (call $kv_transform (local.get $p1) (local.get $l1))
+  )
+)
+"#;
+    wat::parse_str(WAT).expect("valid host_call_chain_wasm WAT")
+}
+
+/// Returns a deterministic ABI v1 module that traps via `unreachable`.
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn trap_unreachable_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (memory (export "memory") 1 2)
+  (func (export "rnx_abi_version") (result i32) (i32.const 1))
+  (func (export "rnx_alloc") (param i32) (result i32) (i32.const 1024))
+  (func (export "rnx_dealloc") (param i32 i32))
+  (func (export "rnx_invoke") (param i32 i32) (result i64)
+    (unreachable)
+  )
+)
+"#;
+    wat::parse_str(WAT).expect("valid trap_unreachable_wasm WAT")
+}
+
+/// Returns a deterministic ABI v1 module returning a JSON `Response Error` envelope.
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn guest_error_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (memory (export "memory") 1 2)
+  (data (i32.const 64) "{\"code\":\"GUEST_BOOM\",\"message\":\"guest failed\"}")
+  (func (export "rnx_abi_version") (result i32) (i32.const 1))
+  (func (export "rnx_alloc") (param i32) (result i32) (i32.const 1024))
+  (func (export "rnx_dealloc") (param i32 i32))
+  (func (export "rnx_invoke") (param i32 i32) (result i64)
+    ;; Header: version=1, kind=2 (Response Error), codec=2 (json), flags=0, payload_len=46
+    (i32.store8 (i32.const 2048) (i32.const 1))
+    (i32.store8 (i32.const 2049) (i32.const 2))
+    (i32.store8 (i32.const 2050) (i32.const 2))
+    (i32.store8 (i32.const 2051) (i32.const 0))
+    (i32.store (i32.const 2052) (i32.const 46))
+    (memory.copy (i32.const 2056) (i32.const 64) (i32.const 46))
+    (i64.or (i64.shl (i64.const 2048) (i64.const 32)) (i64.const 54))
+  )
+)
+"#;
+    wat::parse_str(WAT).expect("valid guest_error_wasm WAT")
+}
+
+/// Returns a deterministic module exporting unsupported `rnx_abi_version() == 99`.
+///
+/// # Panics
+///
+/// Panics if the embedded WAT source fails to assemble.
+#[must_use]
+pub fn bad_abi_version_wasm() -> Vec<u8> {
+    const WAT: &str = r#"
+(module
+  (memory (export "memory") 1 2)
+  (func (export "rnx_abi_version") (result i32) (i32.const 99))
+  (func (export "rnx_alloc") (param i32) (result i32) (i32.const 1024))
+  (func (export "rnx_dealloc") (param i32 i32))
+  (func (export "rnx_invoke") (param i32 i32) (result i64) (i64.const 0))
+)
+"#;
+    wat::parse_str(WAT).expect("valid bad_abi_version_wasm WAT")
+}

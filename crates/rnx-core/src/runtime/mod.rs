@@ -3,6 +3,7 @@
 
 pub mod abi;
 pub mod cache;
+pub mod executor;
 pub mod limits;
 pub mod permissions;
 
