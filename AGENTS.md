@@ -21,21 +21,22 @@ Enable safe, easy-to-use, and profile-configurable third-party extension ecosyst
 
 ## HOW
 
-Planned primary commands (active starting Phase 0):
-- Rust: `cargo test`, `cargo clippy --all-targets`
-- JS/TS: `pnpm test`, `pnpm lint`, `pnpm typecheck` (always use **`pnpm`**)
-- Code style and formatting are enforced by deterministic tools (`rustfmt`, `clippy`, TS linter/formatter), never manual prose rules here.
+Primary commands (always use **`pnpm`** for JS/TS):
+- Rust: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- JS/TS: `pnpm format` (`oxfmt`), `pnpm lint` (`oxlint`), `pnpm typecheck`, `pnpm test`
+- Full check: `pnpm check`
 
 ## Universal Rules
 
 1. **Language (English only)**: ALL generated repository content — source code, comments, commit messages, documentation, and all AI/agent files (`AGENTS.md`, `agent_docs/*`) — MUST always be written in **English**, regardless of the language used in chat with the user.
-2. **Session start / handoff (mandatory)**:
+2. **Formatting (CLI only)**: NEVER format code manually. Always run CLI formatters (`pnpm format` / `oxfmt` for JS/TS, `cargo fmt --all` for Rust) and linters (`oxlint`, `clippy`).
+3. **Session start / handoff (mandatory)**:
    - On start or model/agent switch, read `agent_docs/memory/state.md`, the active plan, and `agent_docs/memory/open_questions.md`.
    - If the next step has `open` questions, stop and ask the user before implementing.
    - When advancing or closing a session, update the active plan, `agent_docs/memory/state.md`, and `agent_docs/memory/worklog.md`.
-3. **Commits**: Follow **Conventional Commits** (`<type>(<scope>): <summary>`) in **English** with **short, atomic commits** (one logical unit per commit; avoid large bundled commits). See `agent_docs/git_workflow.md`.
-4. **Confirmed decisions**: Respect all ADRs in `agent_docs/memory/decisions.md`. Do not revert accepted decisions without user approval.
-5. **Hygiene**: Do not store large code snippets in `agent_docs/`; prefer pointers (`path:line`) to the authoritative source.
+4. **Commits**: Follow **Conventional Commits** (`<type>(<scope>): <summary>`) in **English** with **short, atomic commits** (one logical unit per commit; avoid large bundled commits). See `agent_docs/git_workflow.md`.
+5. **Confirmed decisions**: Respect all ADRs in `agent_docs/memory/decisions.md`. Do not revert accepted decisions without user approval.
+6. **Hygiene**: Do not store large code snippets in `agent_docs/`; prefer pointers (`path:line`) to the authoritative source.
 
 ## Progressive Disclosure (`agent_docs/`)
 

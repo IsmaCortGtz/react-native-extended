@@ -66,3 +66,10 @@ Record of confirmed decisions. Do not revert or contradict an `Accepted` decisio
 - **Decision**: ALL generated repository content — source code, comments, commit messages, documentation, and all AI/agent files (`AGENTS.md`, `agent_docs/*`) — MUST always be written in English, regardless of the language used in chat with the user.
 - **Reason**: Maintain a single consistent language across code, git history, contributor docs, and multi-agent context.
 - **Consequences**: Existing docs initialized in Spanish were translated to English immediately on day 0.
+
+## ADR-010: Deterministic CLI linting and formatting
+- **Date**: 2026-12-26
+- **Status**: Accepted
+- **Decision**: Use **`oxlint`** and **`oxfmt`** for JS/TS linting and formatting, and **`rustfmt`** (`cargo fmt`) and **`clippy`** (`cargo clippy`) for Rust. Code formatting MUST always be performed by these CLI tools and never manually by agents.
+- **Reason**: Eliminates subjective formatting churn, keeps diffs deterministic across agents/models, and saves LLM context budget.
+- **Consequences**: Root scripts (`pnpm lint`, `pnpm format`, `pnpm format:check`, `pnpm rust:fmt`, `pnpm rust:clippy`) are mandatory verification gates.
