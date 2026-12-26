@@ -4,15 +4,15 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-26`
 - **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`)
-- **Current phase**: Phase 1 — Rust Core: ZIP Validator, Security, and Manifest (`pending`)
-- **Active plan progress**: `3/28 steps`
-- **In progress (`in_progress`)**: None (Phase 0 completed)
+- **Current phase**: Phase 2 — Rust WASM Runtime (`wasmi`) (`pending`)
+- **Active plan progress**: `9/28 steps`
+- **In progress (`in_progress`)**: None (Phase 1 completed)
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Start `0001/P1.1`: data models (`Manifest`, `AssetEntry`, `FunctionEntry`, `ValidationLimits`, `SignaturePolicy`, `RnxError`) and strict SemVer validation in `crates/rnx-core`.
-2. Follow with `0001/P1.2`: secure streaming ZIP reader/extractor with real decompressed byte counting and anti-Zip-Slip defenses.
+1. Start `0001/P2.1`: immutable `wasmi::Module` compiler/cache and isolated ephemeral `Store`/`Instance` creation per invocation in `crates/rnx-core`.
+2. Follow with `0001/P2.2`: `StoreLimits`, fuel metering, timeout/epoch interruption, and `maxPayloadBytes`.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

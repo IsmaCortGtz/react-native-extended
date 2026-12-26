@@ -2,7 +2,7 @@
 
 - **ID**: `0001`
 - **Status**: `in_progress`
-- **Progress**: `3/28 steps`
+- **Progress**: `9/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -25,19 +25,19 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 - [x] `P0.3`: Set up shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
   - **Verification criteria**: Generator and fixture produce reproducible artifacts consumable from `cargo test`.
 
-## Phase 1 — Rust Core: ZIP Validator, Security, and Manifest (`crates/rnx-core`) (`0/6`)
+## Phase 1 — Rust Core: ZIP Validator, Security, and Manifest (`crates/rnx-core`) (`6/6`)
 
-- [ ] `P1.1`: Data models (`Manifest`, `AssetEntry`, `FunctionEntry`, `ValidationLimits`, `SignaturePolicy`, `RnxError`) and strict SemVer validation (`requiredLibraryVersion`, `requiredAppVersion`).
+- [x] `P1.1`: Data models (`Manifest`, `AssetEntry`, `FunctionEntry`, `ValidationLimits`, `SignaturePolicy`, `RnxError`) and strict SemVer validation (`requiredLibraryVersion`, `requiredAppVersion`).
   - **Verification criteria**: Unit tests cover valid/incompatible SemVer ranges and missing/invalid fields.
-- [ ] `P1.2`: Secure streaming ZIP reader/extractor (real decompressed byte counting, per-file/total/entries/ratio/manifest/path limits, anti-Zip-Slip, anti-symlinks, anti-duplicates, header discrepancy checks, and allowed compression methods).
+- [x] `P1.2`: Secure streaming ZIP reader/extractor (real decompressed byte counting, per-file/total/entries/ratio/manifest/path limits, anti-Zip-Slip, anti-symlinks, anti-duplicates, header discrepancy checks, and allowed compression methods).
   - **Verification criteria**: Unit tests reject every attack vector live without trusting spoofed headers.
-- [ ] `P1.3`: Streaming SHA-256 verification + exact manifest check (0 orphans, 0 missing) + atomic extraction to a temp directory with cleanup on failure.
+- [x] `P1.3`: Streaming SHA-256 verification + exact manifest check (0 orphans, 0 missing) + atomic extraction to a temp directory with cleanup on failure.
   - **Verification criteria**: Tests verify tampered hashes, extra files, and missing files fail cleanly without leaving residue on disk.
-- [ ] `P1.4`: Host callback system (`onManifest`, `onEntry`, `onProgress`, `onSuspicious`) with immediate cancellation signal (`abort`).
+- [x] `P1.4`: Host callback system (`onManifest`, `onEntry`, `onProgress`, `onSuspicious`) with immediate cancellation signal (`abort`).
   - **Verification criteria**: Test confirms immediate abort from a callback and full temp-file cleanup.
-- [ ] `P1.5`: Ed25519 cryptographic verification of `manifest.json` (`manifest.sig`) across all 4 policies (`none`, `optional`, `pinned`, `tofu`).
+- [x] `P1.5`: Ed25519 cryptographic verification of `manifest.json` (`manifest.sig`) across all 4 policies (`none`, `optional`, `pinned`, `tofu`).
   - **Verification criteria**: Tests cover all 4 policies, including rejecting a public key change on a `tofu` upgrade.
-- [ ] `P1.6`: Exhaustive adversarial test suite in Rust (zip bomb, spoofed header, zip slip, duplicate entry, orphan, missing file, corrupted hash, invalid signature, abort mid-stream).
+- [x] `P1.6`: Exhaustive adversarial test suite in Rust (zip bomb, spoofed header, zip slip, duplicate entry, orphan, missing file, corrupted hash, invalid signature, abort mid-stream).
   - **Verification criteria**: `cargo test -p rnx-core` and `cargo clippy -p rnx-core --all-targets` pass with no errors or warnings.
 
 ## Phase 2 — Rust WASM Runtime (`wasmi`) (`crates/rnx-core`) (`0/6`)

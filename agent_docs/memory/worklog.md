@@ -4,6 +4,17 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 1 (crates/rnx-core ZIP validator, security, manifest, Ed25519)
+- **Summary**:
+  - `0001/P1.1` (`b949d85`): added `error.rs`, `config.rs`, and `manifest.rs` with full typed error catalog (`1001`–`1699`), 5 presets, strict validation invariants, manifest schema/cross-field checks, anti-Zip-Slip path validator, and SemVer compatibility checks.
+  - `0001/P1.2` (`fe833bb`): added `zip.rs` streaming PKZIP 2.0 reader (16 KiB buffer, EOCD/CD/LFH cross-validation, span overlap rejection, Unix symlink/special-file rejection, case-insensitive duplicates, encrypted/compression checks, live ratio/size/total enforcement).
+  - `0001/P1.3` (`e1943b1`): added `extract.rs` (`ExtractionSink`, `MemorySink`, `TempDirSink` with `Drop` cleanup and atomic `commit_to`) and `validator.rs` (streaming SHA-256 verification and exact 0-orphan / 0-missing enforcement).
+  - `0001/P1.4` (`ff0d30e`): added `callbacks.rs` (`AbortHandle`, `ValidationCallbacks`, heuristics) wired into `validator.rs` with chunk-level abort and full cleanup.
+  - `0001/P1.5` (`c90ca4d`): added `signature.rs` with strict Ed25519 `manifest.sig` verification (`verify_strict`) across `none`, `optional`, `pinned`, and `tofu` policies, emitting `UnsignedPackage` warnings when unverified.
+  - `0001/P1.6` (`495b85d`): added `crates/rnx-core/tests/adversarial_validation.rs` exercising valid packages, zip bombs, spoofed headers, overlapping spans, Zip Slip, symlinks, duplicates, limits, manifest/hash/SemVer/permission failures, all 4 Ed25519 policies, mid-stream abort, and wire JSON error serialization across both `MemorySink` and `TempDirSink`.
+- **Verification**: `pnpm format && pnpm rust:fmt && pnpm check && cargo test -p rnx-core && cargo clippy -p rnx-core --all-targets -- -D warnings` passed with 0 warnings and 0 errors (`rnx-core`: 19 unit + 8 adversarial integration tests).
+- **Next step**: Start `0001/P2.1` (immutable `wasmi::Module` compiler/cache and ephemeral `Store`/`Instance` isolation).
+
 ## 2026-12-26 — Completed Phase 0 (P0.1 formal specs and P0.3 test utilities)
 - **Summary**:
   - Completed `0001/P0.1` (`c43cf98`): authored formal specs in `docs/spec/` (`manifest.schema.json`, `manifest-sig.schema.json`, `repository.schema.json`, `abi.md`, `errors.md`, `presets.md`, `README.md`) aligned with `ADR-001` through `ADR-008`.
