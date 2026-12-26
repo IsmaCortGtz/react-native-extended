@@ -1,0 +1,111 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace rnx {
+
+/** Envelope codec identifiers matching `rnx_ffi.h` and `docs/spec/abi.md`. */
+enum class Codec : uint8_t {
+  Raw = 0,
+  Msgpack = 1,
+  Json = 2,
+};
+
+/** Result of a synchronous JSON call returning either payload JSON or wire error JSON. */
+struct JsonOutcome {
+  bool ok = false;
+  std::string json;
+};
+
+/** Result of a synchronous binary call returning raw bytes or wire error JSON. */
+struct BytesOutcome {
+  bool ok = false;
+  std::vector<uint8_t> bytes;
+  std::string errorJson;
+};
+
+/** Result delivered when a background WASM invocation finishes. */
+struct InvokeOutcome {
+  bool ok = false;
+  Codec codec = Codec::Json;
+  std::vector<uint8_t> payload;
+  std::string metaJson;
+  std::string errorJson;
+};
+
+using ValidationEventHandler = std::function<bool(const std::string& eventJson)>;
+using JsonCompletionHandler = std::function<void(JsonOutcome outcome)>;
+using HostCallHandler = std::function<void(
+    uint64_t callId,
+    const std::string& metaJson,
+    std::vector<uint8_t> payload)>;
+using InvokeCompletionHandler = std::function<void(InvokeOutcome outcome)>;
+
+/**
+ * Pure C++17 RAII wrapper over `rnx_ffi.h` with zero React Native header dependency.
+ * Safe to invoke from the JS thread: validation and WASM execution always run on
+ * dedicated Rust worker threads and never block the caller.
+ */
+class RnxExtendedBridge {
+ public:
+  RnxExtendedBridge();
+  ~RnxExtendedBridge();
+
+  RnxExtendedBridge(const RnxExtendedBridge&) = delete;
+  RnxExtendedBridge& operator=(const RnxExtendedBridge&) = delete;
+  RnxExtendedBridge(RnxExtendedBridge&&) = default;
+  RnxExtendedBridge& operator=(RnxExtendedBridge&&) = default;
+
+  /** Returns the underlying `rnx-core` version string. */
+  std::string coreVersion() const;
+
+  /** Registers a host function spec JSON under `"rnx_host"`. */
+  JsonOutcome registerHostFunction(const std::string& specJson);
+
+  /** Validates, compiles, and caches a `.wasm` module under `keyJson`. */
+  JsonOutcome compileModule(const std::string& keyJson, const std::vector<uint8_t>& wasmBytes);
+
+  /** Evicts all cached compiled modules for `extensionId`. */
+  void invalidateExtension(const std::string& extensionId);
+
+  /** Cooperatively aborts an active validation or WASM invocation by operation ID. */
+  bool abortOperation(const std::string& operationId);
+
+  /** Streams, validates, verifies, and atomically extracts a `.zip` file on a worker thread. */
+  void validateAndExtractFileAsync(
+      const std::string& operationId,
+      const std::string& zipPath,
+      const std::string& stagingRoot,
+      const std::string& destDir,
+      const std::string& optionsJson,
+      ValidationEventHandler onEvent,
+      JsonCompletionHandler onComplete);
+
+  /** Executes a WASM function on a dedicated Rust worker thread. */
+  void invokeBytesAsync(
+      const std::string& operationId,
+      const std::string& keyJson,
+      const std::vector<uint8_t>& wasmBytes,
+      const std::string& requestJson,
+      const std::vector<uint8_t>& payload,
+      HostCallHandler onHostCall,
+      InvokeCompletionHandler onComplete);
+
+  /** Resolves a suspended host call identified by `callId`. */
+  bool resolveHostCall(uint64_t callId, Codec codec, const std::vector<uint8_t>& payload);
+
+  /** Rejects a suspended host call identified by `callId` with wire error JSON. */
+  bool rejectHostCall(uint64_t callId, const std::string& errorJson);
+
+  struct State;
+
+ private:
+  std::shared_ptr<State> state_;
+};
+
+} // namespace rnx
