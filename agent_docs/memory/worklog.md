@@ -4,6 +4,17 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 2 (crates/rnx-core wasmi runtime)
+- **Summary**:
+  - `0001/P2.1` (`a6cc509`): added `wasmi 2.0.6` (no `memory64`) and `rmp-serde 1.3.1`; built `runtime/mod.rs` and `runtime/cache.rs` (`CompiledModule`, `ModuleCache`, `instantiate_isolated`) plus `stateful_counter_wasm` and `echo_wasm_with_max_pages` fixtures.
+  - `0001/P2.2` (`1d8ad1a`): added `runtime/limits.rs` (`RnxResourceLimiter`, `validate_module_memory`, `wasm32`-safe `ExecutionDeadline`, `FuelBudget`, `check_payload_size`, `map_wasmi_error`) plus `infinite_loop_wasm` and `oom_memory_grow_wasm`.
+  - `0001/P2.3` (`8e494f4`): added `runtime/abi.rs` implementing ABI v1 8-byte framing, direct linear-memory writes/reads, `raw`/`msgpack`/`json` codecs, guest error decoding, and `rnx_abi_version` check.
+  - `0001/P2.4` (`256f1b2`): added `runtime/permissions.rs` (`HostFunctionRegistry`, static import authorization, dynamic `PermissionChecker`).
+  - `0001/P2.5` (`0d3f6ff`): added `runtime/executor.rs` (`WasmRuntime`, `InvocationStep`, `SuspendedInvocation`) using `wasmi` `call_resumable` for chained non-blocking host calls without `SharedArrayBuffer`, plus `host_call_chain_wasm`, `trap_unreachable_wasm`, `guest_error_wasm`, and `bad_abi_version_wasm`.
+  - `0001/P2.6` (`afa5ad6`): added `crates/rnx-core/tests/wasm_runtime.rs` covering state isolation, fuel/timeout/abort termination, OOM/memory limits, traps/guest errors/bad ABI, all 3 codecs + 2 MiB `raw` transfer, static/dynamic permissions, `max_host_calls`, background-thread chained async calls, and full Phase 1+2 pipeline.
+- **Verification**: `pnpm format && pnpm rust:fmt && pnpm check && cargo test -p rnx-core && cargo clippy -p rnx-core --all-targets -- -D warnings` passed with 0 warnings and 0 errors (`rnx-core`: 30 unit + 8 adversarial + 8 WASM runtime tests).
+- **Next step**: Install `wasm32-unknown-unknown` and start `0001/P3.1` (`crates/rnx-wasm`).
+
 ## 2026-12-26 — Completed Phase 1 (crates/rnx-core ZIP validator, security, manifest, Ed25519)
 - **Summary**:
   - `0001/P1.1` (`b949d85`): added `error.rs`, `config.rs`, and `manifest.rs` with full typed error catalog (`1001`–`1699`), 5 presets, strict validation invariants, manifest schema/cross-field checks, anti-Zip-Slip path validator, and SemVer compatibility checks.

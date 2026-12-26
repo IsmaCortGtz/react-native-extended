@@ -4,15 +4,15 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-26`
 - **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`)
-- **Current phase**: Phase 2 — Rust WASM Runtime (`wasmi`) (`pending`)
-- **Active plan progress**: `9/28 steps`
-- **In progress (`in_progress`)**: None (Phase 1 completed)
+- **Current phase**: Phase 3 — Web Core (`crates/rnx-wasm`) and `react-native-web` Adapter (`pending`)
+- **Active plan progress**: `15/28 steps`
+- **In progress (`in_progress`)**: None (Phase 2 completed)
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Start `0001/P2.1`: immutable `wasmi::Module` compiler/cache and isolated ephemeral `Store`/`Instance` creation per invocation in `crates/rnx-core`.
-2. Follow with `0001/P2.2`: `StoreLimits`, fuel metering, timeout/epoch interruption, and `maxPayloadBytes`.
+1. Install `wasm32-unknown-unknown` target (and check `wasm-bindgen` availability) to start `0001/P3.1` (`crates/rnx-wasm`).
+2. Follow with `0001/P3.2`: Web `StorageBackend` using OPFS + ACID IndexedDB.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

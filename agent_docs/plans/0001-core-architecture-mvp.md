@@ -2,7 +2,7 @@
 
 - **ID**: `0001`
 - **Status**: `in_progress`
-- **Progress**: `9/28 steps`
+- **Progress**: `15/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -40,19 +40,19 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 - [x] `P1.6`: Exhaustive adversarial test suite in Rust (zip bomb, spoofed header, zip slip, duplicate entry, orphan, missing file, corrupted hash, invalid signature, abort mid-stream).
   - **Verification criteria**: `cargo test -p rnx-core` and `cargo clippy -p rnx-core --all-targets` pass with no errors or warnings.
 
-## Phase 2 — Rust WASM Runtime (`wasmi`) (`crates/rnx-core`) (`0/6`)
+## Phase 2 — Rust WASM Runtime (`wasmi`) (`crates/rnx-core`) (`6/6`)
 
-- [ ] `P2.1`: Immutable `wasmi::Module` compiler/cache + fully isolated `Store`/`Instance` creation per invocation.
+- [x] `P2.1`: Immutable `wasmi::Module` compiler/cache + fully isolated `Store`/`Instance` creation per invocation.
   - **Verification criteria**: Tests confirm state mutations in one invocation never leak into the next.
-- [ ] `P2.2`: Resource and security controls (`StoreLimits` for memory/tables, fuel metering, timeout/epoch interruption, `maxPayloadBytes`).
+- [x] `P2.2`: Resource and security controls (`StoreLimits` for memory/tables, fuel metering, timeout/epoch interruption, `maxPayloadBytes`).
   - **Verification criteria**: Tests confirm clean termination of infinite loops, excessive `memory.grow`, and oversized payloads.
-- [ ] `P2.3`: Linear-memory ABI (`rnx_alloc`/`rnx_dealloc`) and `raw`, `msgpack`, and `json` codecs (optimizing high-volume binary transfers).
+- [x] `P2.3`: Linear-memory ABI (`rnx_alloc`/`rnx_dealloc`) and `raw`, `msgpack`, and `json` codecs (optimizing high-volume binary transfers).
   - **Verification criteria**: Round-trip tests across all 3 codecs, including a large `raw` binary buffer without intermediate serialization.
-- [ ] `P2.4`: Permission engine (static per-extension/per-function declarations + dynamic `onPermissionCheck` hook) and host function registry.
+- [x] `P2.4`: Permission engine (static per-extension/per-function declarations + dynamic `onPermissionCheck` hook) and host function registry.
   - **Verification criteria**: Tests confirm unauthorized functions never receive the import and `onPermissionCheck` blocks dynamically.
-- [ ] `P2.5`: Resumable host function execution (`wasmi` resumable calls) for non-blocking async bridging (native background thread and Web fallback).
+- [x] `P2.5`: Resumable host function execution (`wasmi` resumable calls) for non-blocking async bridging (native background thread and Web fallback).
   - **Verification criteria**: Test runs a WASM function performing multiple chained async host calls and returning the expected result.
-- [ ] `P2.6`: Integration test suite with real `.wasm` modules (infinite loop, OOM `memory.grow`, cross-function isolation, denied permissions, large `raw` binary transfer, async host calls).
+- [x] `P2.6`: Integration test suite with real `.wasm` modules (infinite loop, OOM `memory.grow`, cross-function isolation, denied permissions, large `raw` binary transfer, async host calls).
   - **Verification criteria**: Full `cargo test -p rnx-core` suite passes.
 
 ## Phase 3 — Web Core (`crates/rnx-wasm`) and `react-native-web` Adapter (`0/5`)
