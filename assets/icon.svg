@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="react-native-extended icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </linearGradient>
+    <linearGradient id="accent" x1="20" y1="16" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="core" x1="42" y1="36" x2="86" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="url(#accent)" stroke-width="3" />
+
+  <g fill="none" stroke="url(#accent)" stroke-width="3" opacity="0.85">
+    <ellipse cx="64" cy="64" rx="44" ry="18" transform="rotate(-30 64 64)" />
+    <ellipse cx="64" cy="64" rx="44" ry="18" transform="rotate(30 64 64)" />
+  </g>
+
+  <polygon
+    points="64,34 90,49 90,79 64,94 38,79 38,49"
+    fill="#0F172A"
+    fill-opacity="0.92"
+    stroke="url(#core)"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+
+  <path
+    d="M64 46L77 53.5V65C77 73.5 71.2 80.2 64 83C56.8 80.2 51 73.5 51 65V53.5L64 46Z"
+    fill="url(#core)"
+    fill-opacity="0.2"
+    stroke="url(#core)"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+
+  <path
+    d="M58.5 64.5L62.5 68.5L70 60"
+    fill="none"
+    stroke="#E0F2FE"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <circle cx="98" cy="36" r="4" fill="#38BDF8" />
+  <circle cx="30" cy="92" r="4" fill="#A855F7" />
+</svg>
