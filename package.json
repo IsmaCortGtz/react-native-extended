@@ -13,11 +13,16 @@
     "rust:fmt:check": "cargo fmt --all -- --check",
     "rust:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
     "rust:test": "cargo test --workspace",
+    "wasm:build": "node scripts/build-wasm.mjs",
+    "wasm:smoke": "node scripts/smoke-wasm.mjs",
+    "test:web": "node packages/react-native-extended/test/web/run-browser-tests.mjs",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm rust:fmt:check && pnpm rust:clippy && pnpm rust:test"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2"
   },
   "packageManager": "pnpm@11.22.0"
