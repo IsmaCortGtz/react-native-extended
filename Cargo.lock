@@ -287,7 +287,15 @@ dependencies = [
 name = "rnx-core"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "crc32fast",
+ "ed25519-dalek",
+ "flate2",
  "rnx-test-utils",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

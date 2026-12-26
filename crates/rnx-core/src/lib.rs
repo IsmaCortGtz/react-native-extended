@@ -1,4 +1,8 @@
-//! Core ZIP validator, manifest verifier, and wasmi runtime for react-native-extended.
+//! Core ZIP validator, manifest verifier, and `wasmi` runtime for `react-native-extended`.
+
+pub mod config;
+pub mod error;
+pub mod manifest;
 
 /// Current crate version exported for cross-layer checks.
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
