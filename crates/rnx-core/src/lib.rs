@@ -1,5 +1,6 @@
 //! Core ZIP validator, manifest verifier, and `wasmi` runtime for `react-native-extended`.
 
+pub mod callbacks;
 pub mod config;
 pub mod error;
 pub mod extract;
