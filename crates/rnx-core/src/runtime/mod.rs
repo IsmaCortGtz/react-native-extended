@@ -4,6 +4,7 @@
 pub mod abi;
 pub mod cache;
 pub mod limits;
+pub mod permissions;
 
 use wasmi::{Config, Engine};
 
