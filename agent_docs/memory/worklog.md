@@ -4,6 +4,13 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Added MIT license, project icon, and README
+- **Summary**:
+  - Added root MIT `LICENSE` and `"license": "MIT"` metadata to workspace `package.json` files (`674968f`).
+  - Created custom `assets/icon.svg` and polished `README.md` with badges, target API usage examples, presets/security tables, platform architecture, and development guide.
+- **Verification**: `pnpm format && pnpm check` passed, all README relative links verified, English-only check clean.
+- **Next step**: Start `0001/P0.1` (formal specification for `manifest.json`, `repository.json`, ABI, and typed error catalog).
+
 ## 2026-12-26 — Initial commit, CLI-only formatting rule (ADR-010), and P0.2 scaffolding
 - **Summary**:
   - Created initial commit `b91c326` (`docs(agent): initialize AGENTS.md and agent_docs system`).
