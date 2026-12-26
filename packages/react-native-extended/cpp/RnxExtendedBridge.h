@@ -102,6 +102,63 @@ class RnxExtendedBridge {
   /** Rejects a suspended host call identified by `callId` with wire error JSON. */
   bool rejectHostCall(uint64_t callId, const std::string& errorJson);
 
+  /** Atomically validates, extracts, and installs `zipPath` into `sandboxRoot`. */
+  void storageInstallFromFileAsync(
+      const std::string& operationId,
+      const std::string& sandboxRoot,
+      const std::string& zipPath,
+      const std::string& optionsJson,
+      const std::string& source,
+      ValidationEventHandler onEvent,
+      JsonCompletionHandler onComplete);
+
+  /** Lists all installed extension records in `sandboxRoot`. */
+  JsonOutcome storageList(const std::string& sandboxRoot);
+
+  /** Returns the installed record JSON for `extensionId`, or `"null"`. */
+  JsonOutcome storageGet(const std::string& sandboxRoot, const std::string& extensionId);
+
+  /** Enables or disables an installed extension in `sandboxRoot`. */
+  JsonOutcome storageSetEnabled(
+      const std::string& sandboxRoot,
+      const std::string& extensionId,
+      bool enabled);
+
+  /** Verifies stored files for `extensionId` according to `verifyOnLoad`. */
+  JsonOutcome storageVerifyExtension(
+      const std::string& sandboxRoot,
+      const std::string& extensionId,
+      const std::string& verifyOnLoad);
+
+  /** Returns `{"uri":"file://..."}` for a declared asset path. */
+  JsonOutcome storageGetAssetUri(
+      const std::string& sandboxRoot,
+      const std::string& extensionId,
+      const std::string& relPath,
+      const std::string& verifyOnLoad);
+
+  /** Reads an `"asset"` or `"wasm"` file from sandbox storage. */
+  BytesOutcome storageReadFile(
+      const std::string& sandboxRoot,
+      const std::string& extensionId,
+      const std::string& relPath,
+      const std::string& kind,
+      const std::string& verifyOnLoad);
+
+  /** Removes an installed extension from sandbox storage and evicts cached modules. */
+  JsonOutcome storageUninstall(const std::string& sandboxRoot, const std::string& extensionId);
+
+  /** Invokes an installed extension function on a dedicated Rust worker thread. */
+  void invokeInstalledAsync(
+      const std::string& operationId,
+      const std::string& sandboxRoot,
+      const std::string& extensionId,
+      const std::string& functionName,
+      const std::string& requestJson,
+      const std::vector<uint8_t>& payload,
+      HostCallHandler onHostCall,
+      InvokeCompletionHandler onComplete);
+
   struct State;
 
  private:

@@ -151,6 +151,13 @@ impl RuntimeState {
         guard.cache().invalidate_extension(extension_id);
     }
 
+    /// Returns `true` when `key` is already compiled in the runtime cache.
+    #[must_use]
+    pub fn has_cached_module(&self, key: &rnx_core::runtime::cache::ModuleCacheKey) -> bool {
+        let guard = self.runtime.read().unwrap_or_else(PoisonError::into_inner);
+        guard.cache().get(key).is_some()
+    }
+
     /// Delivers a successful host-call payload to a suspended invocation.
     ///
     /// Returns `false` if `call_id` does not match an active pending call.

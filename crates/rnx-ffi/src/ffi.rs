@@ -15,6 +15,11 @@ use rnx_core::callbacks::AbortHandle;
 use rnx_core::error::{ErrorCode, RnxError};
 
 use crate::runtime::RuntimeState;
+use crate::storage::{
+    get_asset_uri, get_extension, install_from_file, invoke_installed_on_thread, list_extensions,
+    parse_verify_on_load, read_extension_file, set_extension_enabled, uninstall_extension,
+    verify_extension,
+};
 use crate::types::{codec_from_u8, codec_to_u8, error_to_json};
 use crate::validate::{validate_and_extract_file_sync, verify_file_sha256};
 
@@ -567,7 +572,7 @@ pub unsafe extern "C" fn rnx_validate_and_extract_file_async(
         };
         let abort = clone_abort_handle(abort_handle);
 
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("rnx-validate-worker".to_owned())
             .spawn(move || {
                 let res = catch_unwind(AssertUnwindSafe(|| {
@@ -589,8 +594,21 @@ pub unsafe extern "C" fn rnx_validate_and_extract_file_async(
                     ))
                 });
                 invoke_json_completion(on_complete, ud, res);
-            })
-            .is_ok()
+            });
+        match spawned {
+            Ok(_) => true,
+            Err(err) => {
+                invoke_json_completion(
+                    on_complete,
+                    ud,
+                    Err(RnxError::new(
+                        ErrorCode::InternalError,
+                        format!("Failed to spawn validation worker thread: {err}"),
+                    )),
+                );
+                false
+            }
+        }
     }))
     .unwrap_or(false)
 }
@@ -835,6 +853,503 @@ pub unsafe extern "C" fn rnx_runtime_reject_host_call(
             }
         };
         unsafe { &(*runtime).0 }.reject_host_call(call_id, &msg)
+    }))
+    .unwrap_or(false)
+}
+
+/// Validates, extracts into an immutable slot, and commits `zip_path` into sandbox storage on a
+/// dedicated Rust worker thread.
+///
+/// # Safety
+///
+/// Input strings are copied before returning. `user_data` must remain valid until `on_complete`
+/// finishes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_install_from_file_async(
+    sandbox_root: *const c_char,
+    zip_path: *const c_char,
+    options_json: *const c_char,
+    source: *const c_char,
+    abort_handle: *const RnxAbortHandle,
+    on_event: RnxValidationEventCallback,
+    on_complete: RnxJsonCompletionCallback,
+    user_data: *mut c_void,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let ud = SendPtr(user_data);
+        // SAFETY: Caller guarantees valid NUL-terminated UTF-8 strings for copying.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let zip = match unsafe { read_c_str(zip_path, "zip_path") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let opts = match unsafe { read_c_str(options_json, "options_json") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let src = if source.is_null() {
+            None
+        } else {
+            // SAFETY: Caller guarantees valid string when non-null.
+            match unsafe { read_c_str(source, "source") } {
+                Ok(s) => Some(s),
+                Err(err) => {
+                    invoke_json_completion(on_complete, ud, Err(err));
+                    return false;
+                }
+            }
+        };
+        let abort = clone_abort_handle(abort_handle);
+
+        let spawned = thread::Builder::new()
+            .name("rnx-install-worker".to_owned())
+            .spawn(move || {
+                let res = catch_unwind(AssertUnwindSafe(|| {
+                    install_from_file(&root, &zip, &opts, src.as_deref(), &abort, |json| {
+                        let Some(cb) = on_event else {
+                            return true;
+                        };
+                        let Ok(cstr) = CString::new(json) else {
+                            return true;
+                        };
+                        // SAFETY: Callback and `user_data` stay valid until `on_complete`.
+                        unsafe { cb(cstr.as_ptr(), ud.as_ptr()) }
+                    })
+                }))
+                .unwrap_or_else(|_| {
+                    Err(RnxError::new(
+                        ErrorCode::InternalError,
+                        "Unexpected panic in install worker thread",
+                    ))
+                });
+                invoke_json_completion(on_complete, ud, res);
+            });
+        match spawned {
+            Ok(_) => true,
+            Err(err) => {
+                invoke_json_completion(
+                    on_complete,
+                    ud,
+                    Err(RnxError::new(
+                        ErrorCode::InternalError,
+                        format!("Failed to spawn install worker thread: {err}"),
+                    )),
+                );
+                false
+            }
+        }
+    }))
+    .unwrap_or(false)
+}
+
+/// Lists all installed extensions as a JSON array.
+///
+/// # Safety
+///
+/// `sandbox_root` must be a valid NUL-terminated UTF-8 string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_list(sandbox_root: *const c_char) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointer.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        match list_extensions(&root) {
+            Ok(json) => json_ok(json),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Fetches a single installed extension record JSON (or `"null"` if absent).
+///
+/// # Safety
+///
+/// Both string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_get(
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        match get_extension(&root, &ext_id) {
+            Ok(json) => json_ok(json),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Enables or disables an installed extension in sandbox storage.
+///
+/// # Safety
+///
+/// Both string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_set_enabled(
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+    enabled: bool,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        match set_extension_enabled(&root, &ext_id, enabled) {
+            Ok(json) => json_ok(json),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Verifies stored files for an extension under `verify_on_load` (`"wasm-only"`, `"all"`,
+/// `"none"`).
+///
+/// # Safety
+///
+/// All string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_verify_extension(
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+    verify_on_load: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let mode_str = if verify_on_load.is_null() {
+            "wasm-only".to_owned()
+        } else {
+            match unsafe { read_c_str(verify_on_load, "verify_on_load") } {
+                Ok(s) => s,
+                Err(err) => return json_err(&err),
+            }
+        };
+        let mode = match parse_verify_on_load(&mode_str) {
+            Ok(m) => m,
+            Err(err) => return json_err(&err),
+        };
+        match verify_extension(&root, &ext_id, mode) {
+            Ok(()) => json_ok("{}".to_owned()),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Returns a percent-encoded `file://` URI for a declared asset in an installed extension.
+///
+/// # Safety
+///
+/// All non-null string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_get_asset_uri(
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+    rel_path: *const c_char,
+    verify_on_load: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let rel = match unsafe { read_c_str(rel_path, "rel_path") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let mode_str = if verify_on_load.is_null() {
+            "wasm-only".to_owned()
+        } else {
+            match unsafe { read_c_str(verify_on_load, "verify_on_load") } {
+                Ok(s) => s,
+                Err(err) => return json_err(&err),
+            }
+        };
+        let mode = match parse_verify_on_load(&mode_str) {
+            Ok(m) => m,
+            Err(err) => return json_err(&err),
+        };
+        match get_asset_uri(&root, &ext_id, &rel, mode) {
+            Ok(uri) => json_ok(serde_json::json!({ "uri": uri }).to_string()),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Reads an asset (`"asset"`) or WASM module (`"wasm"`) directly from sandbox storage.
+///
+/// # Safety
+///
+/// All non-null string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_read_file(
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+    rel_path: *const c_char,
+    kind: *const c_char,
+    verify_on_load: *const c_char,
+) -> RnxBytesResult {
+    let fail = |err: &RnxError| RnxBytesResult {
+        ok: false,
+        data: RnxByteBuffer::empty(),
+        error_json: to_c_string(error_to_json(err)),
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return fail(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return fail(&err),
+        };
+        let rel = match unsafe { read_c_str(rel_path, "rel_path") } {
+            Ok(s) => s,
+            Err(err) => return fail(&err),
+        };
+        let kind_s = match unsafe { read_c_str(kind, "kind") } {
+            Ok(s) => s,
+            Err(err) => return fail(&err),
+        };
+        let mode_str = if verify_on_load.is_null() {
+            "wasm-only".to_owned()
+        } else {
+            match unsafe { read_c_str(verify_on_load, "verify_on_load") } {
+                Ok(s) => s,
+                Err(err) => return fail(&err),
+            }
+        };
+        let mode = match parse_verify_on_load(&mode_str) {
+            Ok(m) => m,
+            Err(err) => return fail(&err),
+        };
+        match read_extension_file(&root, &ext_id, &rel, &kind_s, mode) {
+            Ok(bytes) => RnxBytesResult {
+                ok: true,
+                data: RnxByteBuffer::from_vec(bytes),
+                error_json: ptr::null_mut(),
+            },
+            Err(err) => fail(&err),
+        }
+    }))
+    .unwrap_or_else(|_| {
+        fail(&RnxError::new(
+            ErrorCode::InternalError,
+            "Unexpected panic caught at rnx_storage_read_file",
+        ))
+    })
+}
+
+/// Removes an installed extension from sandbox storage and evicts its compiled modules from
+/// `runtime` when non-null.
+///
+/// # Safety
+///
+/// All non-null pointers must remain valid for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_uninstall(
+    sandbox_root: *const c_char,
+    runtime: *mut RnxRuntimeHandle,
+    extension_id: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let rt_ref = if runtime.is_null() {
+            None
+        } else {
+            // SAFETY: Caller guarantees non-null `runtime` is live.
+            Some(unsafe { (*runtime).0.as_ref() })
+        };
+        match uninstall_extension(&root, rt_ref, &ext_id) {
+            Ok(()) => json_ok("{}".to_owned()),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Invokes a function from an installed extension in sandbox storage on a Rust worker thread,
+/// verifying disk SHA-256 according to `limits.verifyOnLoad` before serving cached modules.
+///
+/// # Safety
+///
+/// Inputs are copied before returning. `user_data` must remain valid until `on_complete` finishes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_runtime_invoke_installed_async(
+    runtime: *mut RnxRuntimeHandle,
+    sandbox_root: *const c_char,
+    extension_id: *const c_char,
+    function_name: *const c_char,
+    request_json: *const c_char,
+    payload_ptr: *const u8,
+    payload_len: usize,
+    abort_handle: *const RnxAbortHandle,
+    on_host_call: RnxHostCallCallback,
+    on_complete: RnxInvokeCompletionCallback,
+    user_data: *mut c_void,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let ud = SendPtr(user_data);
+        if runtime.is_null() {
+            invoke_error_completion(
+                on_complete,
+                ud,
+                &RnxError::new(ErrorCode::ConfigInvalid, "runtime handle must not be NULL"),
+            );
+            return false;
+        }
+        // SAFETY: Caller guarantees valid pointers for copying before return.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                return false;
+            }
+        };
+        let ext_id = match unsafe { read_c_str(extension_id, "extension_id") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                return false;
+            }
+        };
+        let fn_name = match unsafe { read_c_str(function_name, "function_name") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                return false;
+            }
+        };
+        let request = match unsafe { read_c_str(request_json, "request_json") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                return false;
+            }
+        };
+        let payload = match unsafe { read_optional_bytes(payload_ptr, payload_len, "payload_ptr") }
+        {
+            Ok(b) => b,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                return false;
+            }
+        };
+        let abort = clone_abort_handle(abort_handle);
+        let state = Arc::clone(unsafe { &(*runtime).0 });
+
+        let spawned = invoke_installed_on_thread(
+            &state,
+            root,
+            ext_id,
+            fn_name,
+            request,
+            payload,
+            abort,
+            move |call_id, meta_json, bytes| {
+                let Some(cb) = on_host_call else {
+                    return;
+                };
+                let c_meta = CString::new(meta_json)
+                    .unwrap_or_else(|_| CString::new("{}").expect("static JSON"));
+                let ptr = if bytes.is_empty() {
+                    ptr::null()
+                } else {
+                    bytes.as_ptr()
+                };
+                // SAFETY: `cb` and `user_data` stay valid until `on_complete` finishes.
+                unsafe { cb(ud.as_ptr(), call_id, c_meta.as_ptr(), ptr, bytes.len()) };
+            },
+            move |result| {
+                let Some(cb) = on_complete else {
+                    return;
+                };
+                match result {
+                    Ok((output, meta_json)) => {
+                        let c_meta = CString::new(meta_json)
+                            .unwrap_or_else(|_| CString::new("{}").expect("static JSON"));
+                        let ptr = if output.payload.is_empty() {
+                            ptr::null()
+                        } else {
+                            output.payload.as_ptr()
+                        };
+                        // SAFETY: Borrowed pointers stay valid for the callback duration.
+                        unsafe {
+                            cb(
+                                ud.as_ptr(),
+                                true,
+                                codec_to_u8(output.codec),
+                                ptr,
+                                output.payload.len(),
+                                c_meta.as_ptr(),
+                                ptr::null(),
+                            );
+                        }
+                    }
+                    Err(err) => invoke_error_completion(Some(cb), ud, &err),
+                }
+            },
+        );
+        match spawned {
+            Ok(()) => true,
+            Err(err) => {
+                invoke_error_completion(on_complete, ud, &err);
+                false
+            }
+        }
     }))
     .unwrap_or(false)
 }

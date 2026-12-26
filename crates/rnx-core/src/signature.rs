@@ -10,7 +10,7 @@ use crate::error::{ErrorCode, RnxError};
 use crate::zip::sha256_hex;
 
 /// Outcome of manifest signature verification attached to a validated package.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum SignatureVerification {
     /// Signature verification was skipped (`signaturePolicy: "none"`).

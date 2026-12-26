@@ -257,6 +257,129 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 6. Full sandbox lifecycle: install -> getAssetUri -> readFile -> invokeInstalled -> tamper -> uninstall.
+  {
+    const std::string sandbox = corpus + "/cpp-sandbox";
+    std::atomic<bool> done{false};
+    rnx::JsonOutcome installOut;
+    bridge.storageInstallFromFileAsync(
+        "inst-1",
+        sandbox,
+        "file://" + corpus + "/valid_unsigned.zip",
+        R"({"appVersion":"1.0.0"})",
+        "local://test",
+        nullptr,
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            installOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || !installOut.ok ||
+        installOut.json.find("com.example.demo") == std::string::npos) {
+      return fail("storageInstallFromFileAsync failed: " + installOut.json);
+    }
+
+    auto uriRes = bridge.storageGetAssetUri(
+        sandbox,
+        "com.example.demo",
+        "assets/hello.txt",
+        "all");
+    if (!uriRes.ok || uriRes.json.find("file://") == std::string::npos) {
+      return fail("storageGetAssetUri failed: " + uriRes.json);
+    }
+
+    auto assetBytes = bridge.storageReadFile(
+        sandbox,
+        "com.example.demo",
+        "assets/hello.txt",
+        "asset",
+        "all");
+    const std::string assetText(assetBytes.bytes.begin(), assetBytes.bytes.end());
+    if (!assetBytes.ok || assetText != "hello-v1") {
+      return fail("storageReadFile failed: " + assetBytes.errorJson);
+    }
+
+    // Invoke installed echo function.
+    done.store(false);
+    rnx::InvokeOutcome echoOut;
+    const std::string reqBody = R"({"hello":"sandbox"})";
+    bridge.invokeInstalledAsync(
+        "inst-echo",
+        sandbox,
+        "com.example.demo",
+        "echo",
+        R"({"codec":"json","limits":{"maxMemoryPages":16,"maxTableElements":1024,"fuelLimit":1000000,"timeoutMs":2000,"maxPayloadBytes":1048576,"verifyOnLoad":"wasm-only"}})",
+        std::vector<uint8_t>(reqBody.begin(), reqBody.end()),
+        nullptr,
+        [&](rnx::InvokeOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            echoOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    const std::string echoText(echoOut.payload.begin(), echoOut.payload.end());
+    if (!done.load() || !echoOut.ok || echoText != reqBody) {
+      return fail("invokeInstalledAsync echo failed: " + echoOut.errorJson);
+    }
+
+    // Parse activeSlot from installOut JSON to tamper the stored .wasm file on disk.
+    const std::string slotKey = R"("activeSlot":")";
+    const auto pos = installOut.json.find(slotKey);
+    if (pos == std::string::npos) {
+      return fail("missing activeSlot in record JSON");
+    }
+    const auto start = pos + slotKey.size();
+    const auto end = installOut.json.find('"', start);
+    const std::string slot = installOut.json.substr(start, end - start);
+
+    // Find extension directory under sandbox/extensions/<dir>/<slot>/wasm/echo.wasm.
+    const std::string uriKey = R"("uri":"file://)";
+    const auto upos = uriRes.json.find(uriKey);
+    const auto ustart = upos + uriKey.size();
+    const auto uend = uriRes.json.find("/assets/hello.txt", ustart);
+    const std::string slotPath = uriRes.json.substr(ustart, uend - ustart);
+    {
+      std::ofstream tamper(slotPath + "/wasm/echo.wasm", std::ios::binary | std::ios::trunc);
+      tamper << "corrupted";
+    }
+    (void)slot;
+
+    // Warm cache MUST still reject tampered .wasm with STORAGE_CORRUPTED (1410).
+    done.store(false);
+    rnx::InvokeOutcome tamperOut;
+    bridge.invokeInstalledAsync(
+        "inst-echo-tamper",
+        sandbox,
+        "com.example.demo",
+        "echo",
+        R"({"codec":"json","limits":{"maxMemoryPages":16,"maxTableElements":1024,"fuelLimit":1000000,"timeoutMs":2000,"maxPayloadBytes":1048576,"verifyOnLoad":"wasm-only"}})",
+        std::vector<uint8_t>(reqBody.begin(), reqBody.end()),
+        nullptr,
+        [&](rnx::InvokeOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            tamperOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || tamperOut.ok ||
+        tamperOut.errorJson.find("STORAGE_CORRUPTED") == std::string::npos) {
+      return fail("expected STORAGE_CORRUPTED on tampered wasm, got: " + tamperOut.errorJson);
+    }
+
+    auto unRes = bridge.storageUninstall(sandbox, "com.example.demo");
+    if (!unRes.ok) {
+      return fail("storageUninstall failed: " + unRes.json);
+    }
+    auto getAfter = bridge.storageGet(sandbox, "com.example.demo");
+    if (!getAfter.ok || getAfter.json != "null") {
+      return fail("expected null record after uninstall, got: " + getAfter.json);
+    }
+  }
+
   std::cout << "bridge_test PASS\n";
   return 0;
 }

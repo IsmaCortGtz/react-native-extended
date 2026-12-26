@@ -201,6 +201,76 @@ bool rnx_runtime_reject_host_call(
     uint64_t call_id,
     const char* error_json);
 
+/**
+ * Validates, extracts into an immutable sandbox slot, and atomically updates registry.json
+ * on a dedicated Rust worker thread. `source` may be NULL.
+ */
+bool rnx_storage_install_from_file_async(
+    const char* sandbox_root,
+    const char* zip_path,
+    const char* options_json,
+    const char* source,
+    const RnxAbortHandle* abort_handle,
+    RnxValidationEventCallback on_event,
+    RnxJsonCompletionCallback on_complete,
+    void* user_data);
+
+/** Lists all installed extension records in sandbox_root as a JSON array. */
+RnxJsonResult rnx_storage_list(const char* sandbox_root);
+
+/** Returns the installed record JSON for extension_id, or "null" if absent. */
+RnxJsonResult rnx_storage_get(const char* sandbox_root, const char* extension_id);
+
+/** Enables or disables an installed extension in sandbox_root. */
+RnxJsonResult rnx_storage_set_enabled(
+    const char* sandbox_root,
+    const char* extension_id,
+    bool enabled);
+
+/** Verifies stored files according to verify_on_load ("wasm-only", "all", or "none"). */
+RnxJsonResult rnx_storage_verify_extension(
+    const char* sandbox_root,
+    const char* extension_id,
+    const char* verify_on_load);
+
+/** Returns {"uri":"file://..."} for a declared asset path in an installed extension. */
+RnxJsonResult rnx_storage_get_asset_uri(
+    const char* sandbox_root,
+    const char* extension_id,
+    const char* rel_path,
+    const char* verify_on_load);
+
+/** Reads an asset (kind="asset") or module (kind="wasm") from sandbox storage. */
+RnxBytesResult rnx_storage_read_file(
+    const char* sandbox_root,
+    const char* extension_id,
+    const char* rel_path,
+    const char* kind,
+    const char* verify_on_load);
+
+/** Removes an installed extension from sandbox storage and invalidates cached modules. */
+RnxJsonResult rnx_storage_uninstall(
+    const char* sandbox_root,
+    RnxRuntimeHandle* runtime,
+    const char* extension_id);
+
+/**
+ * Invokes an installed extension function on a dedicated Rust worker thread,
+ * enforcing verifyOnLoad SHA-256 verification before serving cached modules.
+ */
+bool rnx_runtime_invoke_installed_async(
+    RnxRuntimeHandle* runtime,
+    const char* sandbox_root,
+    const char* extension_id,
+    const char* function_name,
+    const char* request_json,
+    const uint8_t* payload_ptr,
+    size_t payload_len,
+    const RnxAbortHandle* abort_handle,
+    RnxHostCallCallback on_host_call,
+    RnxInvokeCompletionCallback on_complete,
+    void* user_data);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,6 +1,13 @@
-import { decode as decodeMsgpack, encode as encodeMsgpack } from "@msgpack/msgpack";
-
 import { type Codec, RnxError } from "../types.ts";
+
+export {
+  codecFromNumber,
+  codecToNumber,
+  decodeGuestError,
+  decodePayload,
+  encodeErrorPayload,
+  encodePayload,
+} from "../codec.ts";
 
 export const ABI_VERSION = 1;
 export const ENVELOPE_HEADER_LEN = 8;
@@ -16,10 +23,6 @@ export interface DecodedEnvelope {
   codec: Codec;
   payload: Uint8Array;
 }
-
-const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
-const lossyDecoder = new TextDecoder("utf-8", { fatal: false });
 
 export function packPtrLen(ptr: number, len: number): bigint {
   return (BigInt(ptr >>> 0) << 32n) | BigInt(len >>> 0);
@@ -159,126 +162,4 @@ export function decodeEnvelope(bytes: Uint8Array, maxPayloadBytes: number): Deco
   const { kind, codec, payloadLen } = parseEnvelopeHeader(bytes, bytes.byteLength, maxPayloadBytes);
   const payload = bytes.slice(ENVELOPE_HEADER_LEN, ENVELOPE_HEADER_LEN + payloadLen);
   return { kind, codec, payload };
-}
-
-export function encodePayload(codec: Codec, value: unknown): Uint8Array {
-  if (codec === "raw") {
-    if (value instanceof Uint8Array) {
-      return value;
-    }
-    if (value instanceof ArrayBuffer) {
-      return new Uint8Array(value);
-    }
-    throw RnxError.create(
-      "ABI_CODEC_ERROR",
-      1309,
-      "wasm",
-      "raw codec requires a Uint8Array or ArrayBuffer payload",
-      { codec: "raw", reason: "expected binary buffer" },
-    );
-  }
-  if (codec === "msgpack") {
-    try {
-      const encoded = encodeMsgpack(value);
-      return new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      throw RnxError.create("ABI_CODEC_ERROR", 1309, "wasm", `msgpack encode failed: ${reason}`, {
-        codec: "msgpack",
-        reason,
-      });
-    }
-  }
-  try {
-    return textEncoder.encode(JSON.stringify(value));
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    throw RnxError.create("ABI_CODEC_ERROR", 1309, "wasm", `json encode failed: ${reason}`, {
-      codec: "json",
-      reason,
-    });
-  }
-}
-
-export function decodePayload<T = unknown>(codec: Codec, bytes: Uint8Array): T {
-  if (codec === "raw") {
-    return bytes as T;
-  }
-  if (codec === "msgpack") {
-    try {
-      return decodeMsgpack(bytes) as T;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      throw RnxError.create("ABI_CODEC_ERROR", 1309, "wasm", `msgpack decode failed: ${reason}`, {
-        codec: "msgpack",
-        reason,
-      });
-    }
-  }
-  try {
-    return JSON.parse(textDecoder.decode(bytes)) as T;
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    throw RnxError.create("ABI_CODEC_ERROR", 1309, "wasm", `json decode failed: ${reason}`, {
-      codec: "json",
-      reason,
-    });
-  }
-}
-
-export function encodeErrorPayload(err: RnxError): Uint8Array {
-  const wire: { code: string; message: string; details?: Record<string, unknown> } = {
-    code: err.code,
-    message: err.message,
-  };
-  if (Object.keys(err.details).length > 0) {
-    wire.details = err.details;
-  }
-  return textEncoder.encode(JSON.stringify(wire));
-}
-
-export function decodeGuestError(
-  codec: Codec,
-  payload: Uint8Array,
-  functionName: string,
-): RnxError {
-  if (codec === "raw") {
-    const msg = lossyDecoder.decode(payload);
-    return RnxError.create(
-      "WASM_GUEST_ERROR",
-      1314,
-      "wasm",
-      `Function '${functionName}' returned error: ${msg}`,
-      { function: functionName },
-    );
-  }
-  try {
-    const parsed = decodePayload<{
-      code?: string;
-      message?: string;
-      details?: Record<string, unknown>;
-    }>(codec, payload);
-    const details: Record<string, unknown> = { function: functionName };
-    if (typeof parsed.code === "string") {
-      details["guestCode"] = parsed.code;
-    }
-    if (parsed.details) {
-      details["guestDetails"] = parsed.details;
-    }
-    return RnxError.create(
-      "WASM_GUEST_ERROR",
-      1314,
-      "wasm",
-      `Function '${functionName}' returned error: ${parsed.message ?? "unknown guest error"}`,
-      details,
-    );
-  } catch {
-    return RnxError.create(
-      "WASM_GUEST_ERROR",
-      1314,
-      "wasm",
-      `Function '${functionName}' returned undecodable error envelope`,
-      { function: functionName },
-    );
-  }
 }

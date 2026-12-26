@@ -2,6 +2,7 @@
 
 pub mod ffi;
 pub mod runtime;
+pub mod storage;
 pub mod types;
 pub mod validate;
 

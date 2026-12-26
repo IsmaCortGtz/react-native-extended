@@ -8,6 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test:native": "node --test test/native/native-runtime.test.mjs",
     "test:web": "node test/web/run-browser-tests.mjs"
   },
   "dependencies": {

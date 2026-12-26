@@ -1,0 +1,109 @@
+import { RnxError } from "../types.ts";
+
+export interface NativeInvokeResultWire {
+  codec: number;
+  payload: ArrayBuffer;
+  metaJson: string;
+}
+
+/**
+ * Runtime contract implemented by the CxxTurboModule (`codegen/NativeRnxExtended.ts`) on
+ * iOS/Android New Architecture (>= 0.76).
+ */
+export interface RnxNativeModuleSpec {
+  getCoreVersion(): string;
+  getDefaultSandboxRoot(): string;
+  setHostCallDispatcher(
+    dispatcher: ((callId: number, metaJson: string, payload: ArrayBuffer) => void) | null,
+  ): void;
+  setValidationEventDispatcher(
+    dispatcher: ((operationId: string, eventJson: string) => void) | null,
+  ): void;
+  registerHostFunction(specJson: string): void;
+  invalidateExtension(extensionId: string): void;
+  abortOperation(operationId: string): boolean;
+  resolveHostCall(callId: number, codec: number, payload: ArrayBuffer): boolean;
+  rejectHostCall(callId: number, errorJson: string): boolean;
+  validateAndExtractFile(
+    operationId: string,
+    zipPath: string,
+    stagingRoot: string,
+    destDir: string,
+    optionsJson: string,
+  ): Promise<string>;
+  invokeBytes(
+    operationId: string,
+    keyJson: string,
+    wasmBytes: ArrayBuffer,
+    requestJson: string,
+    payload: ArrayBuffer,
+  ): Promise<NativeInvokeResultWire>;
+  storageInstallFromFile(
+    operationId: string,
+    sandboxRoot: string,
+    zipPath: string,
+    optionsJson: string,
+    source: string,
+  ): Promise<string>;
+  storageList(sandboxRoot: string): string;
+  storageGet(sandboxRoot: string, extensionId: string): string;
+  storageSetEnabled(sandboxRoot: string, extensionId: string, enabled: boolean): string;
+  storageVerifyExtension(sandboxRoot: string, extensionId: string, verifyOnLoad: string): void;
+  storageGetAssetUri(
+    sandboxRoot: string,
+    extensionId: string,
+    relPath: string,
+    verifyOnLoad: string,
+  ): string;
+  storageReadFile(
+    sandboxRoot: string,
+    extensionId: string,
+    relPath: string,
+    kind: string,
+    verifyOnLoad: string,
+  ): ArrayBuffer;
+  storageUninstall(sandboxRoot: string, extensionId: string): void;
+  invokeInstalled(
+    operationId: string,
+    sandboxRoot: string,
+    extensionId: string,
+    functionName: string,
+    requestJson: string,
+    payload: ArrayBuffer,
+  ): Promise<NativeInvokeResultWire>;
+}
+
+interface TurboModuleGlobal {
+  TurboModuleRegistry?: {
+    get?: (name: string) => unknown;
+  };
+}
+
+let registeredNativeModule: RnxNativeModuleSpec | null = null;
+
+/** Explicitly binds a native module implementation (used by tests or custom hosts). */
+export function setNativeRnxModule(mod: RnxNativeModuleSpec | null): void {
+  registeredNativeModule = mod;
+}
+
+/**
+ * Resolves the React Native New Architecture `RnxExtended` CxxTurboModule.
+ * Throws a structured `CONFIG_INVALID` error if the native module is unavailable.
+ */
+export function getNativeRnxModule(): RnxNativeModuleSpec {
+  if (registeredNativeModule) {
+    return registeredNativeModule;
+  }
+  const registry = (globalThis as TurboModuleGlobal).TurboModuleRegistry;
+  const candidate = registry?.get?.("RnxExtended") as RnxNativeModuleSpec | null | undefined;
+  if (candidate) {
+    return candidate;
+  }
+  throw RnxError.create(
+    "CONFIG_INVALID",
+    1601,
+    "config",
+    "Native CxxTurboModule 'RnxExtended' is not available. Ensure React Native New Architecture (>= 0.76) is enabled and the package is linked.",
+    { field: "nativeModule", reason: "RnxExtended TurboModule not found" },
+  );
+}

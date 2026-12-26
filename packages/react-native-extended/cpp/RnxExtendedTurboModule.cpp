@@ -384,6 +384,281 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                   return Value::undefined();
                 }));
       }};
+
+  methodMap_["storageInstallFromFile"] = MethodMetadata{
+      5,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 5) {
+          throw facebook::jsi::JSError(rt, "storageInstallFromFile expects 5 arguments");
+        }
+        const std::string opId = args[0].asString(rt).utf8(rt);
+        const std::string sandbox = args[1].asString(rt).utf8(rt);
+        const std::string zipPath = args[2].asString(rt).utf8(rt);
+        const std::string opts = args[3].asString(rt).utf8(rt);
+        const std::string source = args[4].isString() ? args[4].asString(rt).utf8(rt) : "";
+        auto invoker = mod.jsInvoker_;
+
+        auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
+        return promiseCtor.callAsConstructor(
+            rt,
+            Function::createFromHostFunction(
+                rt,
+                facebook::jsi::PropNameID::forAscii(rt, "installExecutor"),
+                2,
+                [&mod, invoker, opId, sandbox, zipPath, opts, source](
+                    Runtime& innerRt,
+                    const Value&,
+                    const Value* pArgs,
+                    size_t) -> Value {
+                  auto resolve =
+                      std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
+                  auto reject =
+                      std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
+                  mod.bridge_.storageInstallFromFileAsync(
+                      opId,
+                      sandbox,
+                      zipPath,
+                      opts,
+                      source,
+                      [&mod, invoker, opId](const std::string& eventJson) {
+                        std::shared_ptr<Function> cb;
+                        {
+                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
+                          cb = mod.validationEventDispatcher_;
+                        }
+                        if (cb && invoker) {
+                          invoker->invokeAsync([cb, opId, eventJson](Runtime& jsRt) {
+                            cb->call(
+                                jsRt,
+                                String::createFromUtf8(jsRt, opId),
+                                String::createFromUtf8(jsRt, eventJson));
+                          });
+                        }
+                        return true;
+                      },
+                      [invoker, resolve, reject](JsonOutcome out) {
+                        if (!invoker) {
+                          return;
+                        }
+                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                          if (out.ok) {
+                            resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                          } else {
+                            reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                          }
+                        });
+                      });
+                  return Value::undefined();
+                }));
+      }};
+
+  methodMap_["storageList"] = MethodMetadata{
+      1,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        const std::string sandbox = count >= 1 ? args[0].asString(rt).utf8(rt) : mod.sandboxRoot_;
+        auto res = mod.bridge_.storageList(sandbox);
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return String::createFromUtf8(rt, res.json);
+      }};
+
+  methodMap_["storageGet"] = MethodMetadata{
+      2,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 2) {
+          throw facebook::jsi::JSError(rt, "storageGet expects 2 arguments");
+        }
+        auto res = mod.bridge_.storageGet(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return String::createFromUtf8(rt, res.json);
+      }};
+
+  methodMap_["storageSetEnabled"] = MethodMetadata{
+      3,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 3) {
+          throw facebook::jsi::JSError(rt, "storageSetEnabled expects 3 arguments");
+        }
+        auto res = mod.bridge_.storageSetEnabled(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt),
+            args[2].asBool());
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return String::createFromUtf8(rt, res.json);
+      }};
+
+  methodMap_["storageVerifyExtension"] = MethodMetadata{
+      3,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 3) {
+          throw facebook::jsi::JSError(rt, "storageVerifyExtension expects 3 arguments");
+        }
+        auto res = mod.bridge_.storageVerifyExtension(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt),
+            args[2].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return Value::undefined();
+      }};
+
+  methodMap_["storageGetAssetUri"] = MethodMetadata{
+      4,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 4) {
+          throw facebook::jsi::JSError(rt, "storageGetAssetUri expects 4 arguments");
+        }
+        auto res = mod.bridge_.storageGetAssetUri(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt),
+            args[2].asString(rt).utf8(rt),
+            args[3].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return String::createFromUtf8(rt, res.json);
+      }};
+
+  methodMap_["storageReadFile"] = MethodMetadata{
+      5,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 5) {
+          throw facebook::jsi::JSError(rt, "storageReadFile expects 5 arguments");
+        }
+        auto res = mod.bridge_.storageReadFile(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt),
+            args[2].asString(rt).utf8(rt),
+            args[3].asString(rt).utf8(rt),
+            args[4].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.errorJson);
+        }
+        return makeArrayBuffer(rt, res.bytes);
+      }};
+
+  methodMap_["storageUninstall"] = MethodMetadata{
+      2,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 2) {
+          throw facebook::jsi::JSError(rt, "storageUninstall expects 2 arguments");
+        }
+        auto res = mod.bridge_.storageUninstall(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return Value::undefined();
+      }};
+
+  methodMap_["invokeInstalled"] = MethodMetadata{
+      6,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 6) {
+          throw facebook::jsi::JSError(rt, "invokeInstalled expects 6 arguments");
+        }
+        const std::string opId = args[0].asString(rt).utf8(rt);
+        const std::string sandbox = args[1].asString(rt).utf8(rt);
+        const std::string extId = args[2].asString(rt).utf8(rt);
+        const std::string fnName = args[3].asString(rt).utf8(rt);
+        const std::string reqJson = args[4].asString(rt).utf8(rt);
+        const auto payload = readArrayBuffer(rt, args[5]);
+        auto invoker = mod.jsInvoker_;
+
+        auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
+        return promiseCtor.callAsConstructor(
+            rt,
+            Function::createFromHostFunction(
+                rt,
+                facebook::jsi::PropNameID::forAscii(rt, "invokeInstalledExecutor"),
+                2,
+                [&mod, invoker, opId, sandbox, extId, fnName, reqJson, payload](
+                    Runtime& innerRt,
+                    const Value&,
+                    const Value* pArgs,
+                    size_t) -> Value {
+                  auto resolve =
+                      std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
+                  auto reject =
+                      std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
+                  mod.bridge_.invokeInstalledAsync(
+                      opId,
+                      sandbox,
+                      extId,
+                      fnName,
+                      reqJson,
+                      payload,
+                      [&mod, invoker](
+                          uint64_t callId,
+                          const std::string& metaJson,
+                          std::vector<uint8_t> callPayload) {
+                        std::shared_ptr<Function> cb;
+                        {
+                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
+                          cb = mod.hostCallDispatcher_;
+                        }
+                        if (!cb || !invoker) {
+                          mod.bridge_.rejectHostCall(
+                              callId,
+                              R"({"code":"HOST_FUNCTION_ERROR","message":"No JS host call dispatcher registered"})");
+                          return;
+                        }
+                        invoker->invokeAsync(
+                            [cb, callId, metaJson, callPayload = std::move(callPayload)](
+                                Runtime& jsRt) {
+                              cb->call(
+                                  jsRt,
+                                  Value(static_cast<double>(callId)),
+                                  String::createFromUtf8(jsRt, metaJson),
+                                  makeArrayBuffer(jsRt, callPayload));
+                            });
+                      },
+                      [invoker, resolve, reject](InvokeOutcome out) {
+                        if (!invoker) {
+                          return;
+                        }
+                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                          if (out.ok) {
+                            Object resultObj(jsRt);
+                            resultObj.setProperty(
+                                jsRt,
+                                "codec",
+                                Value(static_cast<double>(static_cast<uint8_t>(out.codec))));
+                            resultObj.setProperty(
+                                jsRt,
+                                "payload",
+                                makeArrayBuffer(jsRt, out.payload));
+                            resultObj.setProperty(
+                                jsRt,
+                                "metaJson",
+                                String::createFromUtf8(jsRt, out.metaJson));
+                            resolve->call(jsRt, resultObj);
+                          } else {
+                            reject->call(jsRt, String::createFromUtf8(jsRt, out.errorJson));
+                          }
+                        });
+                      });
+                  return Value::undefined();
+                }));
+      }};
 }
 
 #endif // RNX_HAS_RN_TURBOMODULE
