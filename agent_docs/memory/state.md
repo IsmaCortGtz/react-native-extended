@@ -4,15 +4,15 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-26`
 - **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`)
-- **Current phase**: Phase 0 — Specification and Monorepo Scaffolding (`in_progress`)
-- **Active plan progress**: `1/28 steps`
-- **In progress (`in_progress`)**: None (`P0.2` completed)
+- **Current phase**: Phase 1 — Rust Core: ZIP Validator, Security, and Manifest (`pending`)
+- **Active plan progress**: `3/28 steps`
+- **In progress (`in_progress`)**: None (Phase 0 completed)
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Start `0001/P0.1`: formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
-2. Follow with `0001/P0.3`: shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
+1. Start `0001/P1.1`: data models (`Manifest`, `AssetEntry`, `FunctionEntry`, `ValidationLimits`, `SignaturePolicy`, `RnxError`) and strict SemVer validation in `crates/rnx-core`.
+2. Follow with `0001/P1.2`: secure streaming ZIP reader/extractor with real decompressed byte counting and anti-Zip-Slip defenses.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

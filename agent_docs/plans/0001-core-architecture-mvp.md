@@ -2,7 +2,7 @@
 
 - **ID**: `0001`
 - **Status**: `in_progress`
-- **Progress**: `1/28 steps`
+- **Progress**: `3/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -16,13 +16,13 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 
 ---
 
-## Phase 0 — Specification and Monorepo Scaffolding (`1/3`)
+## Phase 0 — Specification and Monorepo Scaffolding (`3/3`)
 
-- [ ] `P0.1`: Formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
+- [x] `P0.1`: Formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
   - **Verification criteria**: JSON Schemas and contract doc reviewed and consistent with `ADR-004`, `ADR-005`, and `ADR-008`.
 - [x] `P0.2`: Initialize Cargo workspace (`crates/rnx-core`, `crates/rnx-ffi`, `crates/rnx-wasm`) and pnpm workspace (`packages/react-native-extended`, `packages/cli`) with `.gitignore`, `rustfmt.toml`, `oxlint`, `oxfmt`, TypeScript, and base scripts.
   - **Verification criteria**: `cargo check --workspace` and `pnpm -r --if-present typecheck` pass cleanly.
-- [ ] `P0.3`: Set up shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
+- [x] `P0.3`: Set up shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
   - **Verification criteria**: Generator and fixture produce reproducible artifacts consumable from `cargo test`.
 
 ## Phase 1 — Rust Core: ZIP Validator, Security, and Manifest (`crates/rnx-core`) (`0/6`)

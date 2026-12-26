@@ -4,6 +4,13 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 0 (P0.1 formal specs and P0.3 test utilities)
+- **Summary**:
+  - Completed `0001/P0.1` (`c43cf98`): authored formal specs in `docs/spec/` (`manifest.schema.json`, `manifest-sig.schema.json`, `repository.schema.json`, `abi.md`, `errors.md`, `presets.md`, `README.md`) aligned with `ADR-001` through `ADR-008`.
+  - Completed `0001/P0.3` (`b4d551b`): added workspace crate `crates/rnx-test-utils` (`zip_builder`, `signing`, `wasm`, `extension_builder`) with deterministic PKZIP 2.0, Ed25519 signing, and WAT ABI v1 fixtures; added standalone Rust-compilable `fixtures/wasm-echo`; wired `rnx-test-utils` into `crates/rnx-core` `[dev-dependencies]` with a reproducibility smoke test.
+- **Verification**: JSON Schema Draft 2020-12 parse check, `pnpm format && pnpm check` (`oxfmt --check`, `oxlint`, `tsc --noEmit`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`), plus `cargo clippy` and `cargo test` on `fixtures/wasm-echo/Cargo.toml` — all passed with 0 warnings and 0 errors.
+- **Next step**: Start `0001/P1.1` (data models and strict SemVer validation in `crates/rnx-core`).
+
 ## 2026-12-26 — Added MIT license, project icon, and README
 - **Summary**:
   - Added root MIT `LICENSE` and `"license": "MIT"` metadata to workspace `package.json` files (`674968f`).

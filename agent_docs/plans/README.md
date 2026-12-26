@@ -6,7 +6,7 @@ Master registry of phased work plans. Never delete completed plans; mark them `d
 
 | ID | Plan | Status | Progress | Description |
 | --- | --- | --- | --- | --- |
-| `0001` | [Core Architecture & MVP](./0001-core-architecture-mvp.md) | `in_progress` | `1/28` | Foundational plan for `react-native-extended` (Phases 0-5) |
+| `0001` | [Core Architecture & MVP](./0001-core-architecture-mvp.md) | `in_progress` | `3/28` | Foundational plan for `react-native-extended` (Phases 0-5) |
 
 ---
 
