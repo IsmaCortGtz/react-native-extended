@@ -5,5 +5,8 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+[dev-dependencies]
+rnx-test-utils = { path = "../rnx-test-utils" }
+
 [lints]
 workspace = true
