@@ -405,6 +405,12 @@ name = "rnx-ffi"
 version = "0.1.0"
 dependencies = [
  "rnx-core",
+ "rnx-test-utils",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "wat",
 ]
 
 [[package]]
