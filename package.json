@@ -1,6 +1,7 @@
 {
   "name": "react-native-extended-monorepo",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
