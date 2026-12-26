@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "target/**",
+    "node_modules/**",
+    "dist/**",
+    "pkg/**",
+    "pnpm-lock.yaml",
+    "Cargo.lock",
+    "**/*.md"
+  ]
+}
