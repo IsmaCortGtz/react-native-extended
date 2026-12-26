@@ -664,3 +664,22 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
 #endif // RNX_HAS_RN_TURBOMODULE
 
 } // namespace rnx
+
+#if defined(__ANDROID__) && RNX_HAS_RN_TURBOMODULE
+#include <jni.h>
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rnxextended_RnxExtendedPackage_nativeSetDefaultSandboxRoot(
+    JNIEnv* env,
+    jclass,
+    jstring path) {
+  if (path == nullptr) {
+    return;
+  }
+  const char* utf = env->GetStringUTFChars(path, nullptr);
+  if (utf != nullptr) {
+    rnx::setDefaultSandboxRoot(std::string(utf));
+    env->ReleaseStringUTFChars(path, utf);
+  }
+}
+#endif

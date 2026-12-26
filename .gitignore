@@ -16,6 +16,7 @@ pkg/
 ios/build/
 android/build/
 android/.gradle/
+packages/react-native-extended/android/src/main/jniLibs/
 *.xcframework/
 
 # Environment

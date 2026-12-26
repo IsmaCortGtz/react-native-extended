@@ -1,0 +1,11 @@
+ENV["RCT_NEW_ARCH_ENABLED"] = "1"
+
+platform :ios, "15.1"
+
+target "RnxExampleApp" do
+  config = use_native_modules!
+  use_react_native!(
+    :path => config[:reactNativePath],
+    :hermes_enabled => true
+  )
+end
