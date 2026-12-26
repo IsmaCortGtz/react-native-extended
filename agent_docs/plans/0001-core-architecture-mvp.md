@@ -1,10 +1,10 @@
 # Plan 0001 — Core Architecture & MVP
 
 - **ID**: `0001`
-- **Status**: `pending`
-- **Progress**: `0/28 steps`
+- **Status**: `in_progress`
+- **Progress**: `1/28 steps`
 - **Last updated**: `2026-12-26`
-- **Related ADRs**: `ADR-001` through `ADR-009`
+- **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
 
 ## Objective
@@ -16,11 +16,11 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 
 ---
 
-## Phase 0 — Specification and Monorepo Scaffolding (`0/3`)
+## Phase 0 — Specification and Monorepo Scaffolding (`1/3`)
 
 - [ ] `P0.1`: Formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
   - **Verification criteria**: JSON Schemas and contract doc reviewed and consistent with `ADR-004`, `ADR-005`, and `ADR-008`.
-- [ ] `P0.2`: Initialize Cargo workspace (`crates/rnx-core`, `crates/rnx-ffi`, `crates/rnx-wasm`) and pnpm workspace (`packages/react-native-extended`, `packages/cli`) with `.gitignore`, `rustfmt.toml`, TS linter/formatter, and base scripts.
+- [x] `P0.2`: Initialize Cargo workspace (`crates/rnx-core`, `crates/rnx-ffi`, `crates/rnx-wasm`) and pnpm workspace (`packages/react-native-extended`, `packages/cli`) with `.gitignore`, `rustfmt.toml`, `oxlint`, `oxfmt`, TypeScript, and base scripts.
   - **Verification criteria**: `cargo check --workspace` and `pnpm -r --if-present typecheck` pass cleanly.
 - [ ] `P0.3`: Set up shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
   - **Verification criteria**: Generator and fixture produce reproducible artifacts consumable from `cargo test`.

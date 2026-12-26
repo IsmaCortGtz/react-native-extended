@@ -4,15 +4,15 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-26`
 - **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`)
-- **Current phase**: Phase 0 — Specification and Monorepo Scaffolding (`pending`)
-- **Active plan progress**: `0/28 steps`
-- **In progress (`in_progress`)**: None (agent environment initialized)
+- **Current phase**: Phase 0 — Specification and Monorepo Scaffolding (`in_progress`)
+- **Active plan progress**: `1/28 steps`
+- **In progress (`in_progress`)**: None (`P0.2` completed)
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Confirm with the user whether to create the initial docs commit (`docs(agent): initialize AGENTS.md and agent_docs system`).
-2. Start `0001/P0.1`: formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
+1. Start `0001/P0.1`: formal specification for `manifest.json` (JSON Schema), `repository.json`, ABI (`rnx_alloc`/`rnx_dealloc` + `raw`/`msgpack`/`json` codecs), and typed error catalog.
+2. Follow with `0001/P0.3`: shared test utilities (ZIP fixture generator and minimal Rust-compilable `.wasm` fixture).
 
 ## Verified Local Toolchain (`2026-12-26`)
 

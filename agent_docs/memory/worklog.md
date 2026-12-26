@@ -4,6 +4,14 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Initial commit, CLI-only formatting rule (ADR-010), and P0.2 scaffolding
+- **Summary**:
+  - Created initial commit `b91c326` (`docs(agent): initialize AGENTS.md and agent_docs system`).
+  - Added `ADR-010` enforcing CLI-only formatting/linting (`oxlint`, `oxfmt`, `rustfmt`, `clippy`) and updated `AGENTS.md` (`fc4b39f`).
+  - Completed `0001/P0.2`: scaffolded Cargo workspace (`crates/rnx-core`, `crates/rnx-ffi`, `crates/rnx-wasm`, `rustfmt.toml`, `.gitignore`) and pnpm workspace (`packages/react-native-extended`, `packages/cli`, `tsconfig.base.json`, `.oxlintrc.json`, `.oxfmtrc.json`, root `pnpm check` script).
+- **Verification**: `pnpm format && pnpm check` passed (`oxfmt --check`, `oxlint`, `tsc --noEmit`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`).
+- **Next step**: Start `0001/P0.1` (formal specification for `manifest.json`, `repository.json`, ABI, and typed error catalog).
+
 ## 2026-12-26 — Initial environment setup, memory/plan system, and English-only policy
 - **Summary**:
   - Inspected empty workspace `/home/ismael/Dev/react-native-extended` and verified local toolchain (Node `v24.21.0`, `pnpm 11.22.0`, `yarn 1.22.22`, Rust `1.93.0`, Git `2.39.5`).
