@@ -786,7 +786,6 @@ pub(crate) fn encode_hex_lower(bytes: &[u8]) -> String {
     out
 }
 
-#[cfg(test)]
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     encode_hex_lower(&Sha256::digest(bytes))
 }

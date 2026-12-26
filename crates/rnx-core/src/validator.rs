@@ -6,8 +6,6 @@ use std::io::{Read, Seek, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
-use serde::Serialize;
-
 use crate::callbacks::{
     AbortHandle, EntryEvent, NoopCallbacks, ProgressEvent, SuspiciousCode, SuspiciousWarning,
     ValidationCallbacks, WarningSeverity,
@@ -18,15 +16,9 @@ use crate::extract::ExtractionSink;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::extract::TempDirSink;
 use crate::manifest::{MANIFEST_ENTRY_PATH, Manifest, SIGNATURE_ENTRY_PATH};
+pub use crate::signature::SignatureVerification;
+use crate::signature::verify_manifest_signature;
 use crate::zip::{StreamContext, ZipArchiveReader};
-
-/// Outcome of manifest signature verification attached to a [`ValidatedPackage`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "status", rename_all = "lowercase")]
-pub enum SignatureVerification {
-    /// Signature verification was skipped (`signaturePolicy: "none"`).
-    Skipped,
-}
 
 /// Summary returned after an extension package passes all validation and extraction checks.
 #[derive(Debug, Clone, PartialEq)]
@@ -277,7 +269,27 @@ where
         }
     }
 
-    let signature = SignatureVerification::Skipped;
+    let signature = verify_manifest_signature(
+        &manifest_bytes,
+        sig_bytes.as_deref(),
+        &options.signature_policy,
+        &manifest.id,
+    )?;
+    if matches!(signature, SignatureVerification::Unverified) {
+        callbacks.on_suspicious(
+            &SuspiciousWarning {
+                code: SuspiciousCode::UnsignedPackage,
+                severity: WarningSeverity::Low,
+                path: None,
+                detail: format!(
+                    "Extension '{}' is not cryptographically signed",
+                    manifest.id
+                ),
+            },
+            abort,
+        );
+        check_abort(abort, "on-suspicious")?;
+    }
     callbacks.on_manifest(&manifest, &signature, abort);
     check_abort(abort, "on-manifest")?;
 
