@@ -5,6 +5,7 @@ pub mod config;
 pub mod error;
 pub mod extract;
 pub mod manifest;
+pub mod runtime;
 pub mod signature;
 pub mod validator;
 pub mod zip;
