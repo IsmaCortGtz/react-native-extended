@@ -4,6 +4,15 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 4 (rnx-ffi, CxxTurboModule/JSI, native sandbox, packaging)
+- **Summary**:
+  - `0001/P4.1` (`34293ac`): built safe C ABI in `crates/rnx-ffi` (`include/rnx_ffi.h`, `types.rs`, `validate.rs`, `runtime.rs`, `ffi.rs`) with `#[unsafe(no_mangle)]`, unwind guards, `unsafe` strictly scoped to `ffi.rs`, `file://` URI streaming validation, cooperative abort, SHA-256 verification, and background-thread resumable `wasmi` execution; verified via Rust tests and strict C11 host test `crates/rnx-ffi/tests/c_ffi_host.c`.
+  - `0001/P4.2` (`b727011`): added `RnxExtendedBridge.{h,cpp}` (pure C++17 RAII wrapper), `RnxExtendedTurboModule.{h,cpp}` (RN New Arch >= 0.76 CxxTurboModule/JSI adapter), `codegen/NativeRnxExtended.ts`, synced `cpp/include/rnx_ffi.h`, and `cpp/tests/bridge_test.cpp` using a single-threaded `MockCallInvoker` event loop.
+  - `0001/P4.3` (`5c3d796`): added `crates/rnx-ffi/src/storage.rs` (OS private sandbox layout, atomic `registry.json` writes, immutable slots, `verifyOnLoad` enforced before warm-cache reuse, `file://` asset URIs, uninstall + cache eviction), derived `Deserialize` on `SignatureVerification` in `rnx-core`, extracted shared `src/codec.ts`, added TS `NativeStorageBackend` / `NativeExtensionRuntime`, and added `test/native/native-runtime.test.mjs`.
+  - `0001/P4.4` (`9e19766`): added Android Gradle/CMake/Java package (`android/`), iOS Podspec/ObjC++ provider (`react-native-extended.podspec`, `ios/`), `react-native.config.js`, `codegenConfig`, `scripts/{build-android.mjs,build-ios.mjs,test-ffi.mjs}`, root npm scripts (`test:ffi`, `test:native`, `build:android`, `build:ios`), and minimal RN >= 0.76 example app under `examples/rn-app/`.
+- **Verification**: `pnpm format && pnpm rust:fmt && pnpm check && pnpm test:ffi && pnpm test:native && node scripts/build-android.mjs --dry-run && node scripts/build-ios.mjs --dry-run && pnpm wasm:smoke && pnpm test:web` passed (after fixing 1 `unicorn(no-array-sort)` warning in `scripts/build-android.mjs`, re-verified with `pnpm lint` -> 0 warnings, 0 errors; `rnx-core` 30+8+8, `rnx-ffi` 6, `rnx-wasm` 3, `rnx-test-utils` 6, `c_ffi_host PASS`, `bridge_test PASS`, `test:native` 1/1, Chrome Web suite 6/6).
+- **Next step**: Start `0001/P5.1` (`ExtensionManager` and `ExtensionRegistry`).
+
 ## 2026-12-26 — Completed Phase 3 (crates/rnx-wasm and react-native-web adapter)
 - **Summary**:
   - `0001/P3.1` (`2e4043a`): installed `wasm32-unknown-unknown` and `wasm-bindgen-cli 0.2.131`; built `crates/rnx-wasm` (`bridge.rs`, `lib.rs`, `getrandom/js` on `wasm32`) exposing `validateExtensionZip`, `inspectWasmModule`, and `ResumableWasmRuntime`/`ResumableStepHandle`; added `scripts/build-wasm.mjs`, `scripts/smoke-wasm.mjs`, and `rnx-test-utils` `export_corpus` example.

@@ -2,7 +2,7 @@
 
 - **ID**: `0001`
 - **Status**: `in_progress`
-- **Progress**: `20/28 steps`
+- **Progress**: `24/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -68,15 +68,15 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 - [x] `P3.5`: Automated real-browser test suite (including the same malicious ZIP corpus, OPFS+IDB, and async host calls without `SharedArrayBuffer`).
   - **Verification criteria**: Full Web test suite passes.
 
-## Phase 4 — React Native New Architecture Native Integration (iOS and Android) (`0/4`)
+## Phase 4 — React Native New Architecture Native Integration (iOS and Android) (`4/4`)
 
-- [ ] `P4.1`: FFI layer (`crates/rnx-ffi`) with safe C API for streaming validation from `file://` paths, progress/abort callbacks, and WASM execution on Rust background threads.
+- [x] `P4.1`: FFI layer (`crates/rnx-ffi`) with safe C API for streaming validation from `file://` paths, progress/abort callbacks, and WASM execution on Rust background threads.
   - **Verification criteria**: Rust/C FFI tests confirm memory safety, streaming, and cancellation.
-- [ ] `P4.2`: Native **CxxTurboModule / JSI** module in `packages/react-native-extended` bridging JS <-> C++ <-> `rnx-ffi` without blocking the JS thread during async host calls.
+- [x] `P4.2`: Native **CxxTurboModule / JSI** module in `packages/react-native-extended` bridging JS <-> C++ <-> `rnx-ffi` without blocking the JS thread during async host calls.
   - **Verification criteria**: Clean native module build and verified bidirectional JS <-> Rust calls.
-- [ ] `P4.3`: OS private sandbox storage on iOS and Android, atomic installation, `verifyOnLoad`, and asset exposure (`file://` URIs and binary reads).
+- [x] `P4.3`: OS private sandbox storage on iOS and Android, atomic installation, `verifyOnLoad`, and asset exposure (`file://` URIs and binary reads).
   - **Verification criteria**: Clean install, asset reading, load-time verification, and uninstall.
-- [ ] `P4.4`: Cross-compilation and native packaging scripts (Gradle/Android `.so` ABIs and Podspec/iOS `.xcframework`) plus a minimal example app for device/emulator verification.
+- [x] `P4.4`: Cross-compilation and native packaging scripts (Gradle/Android `.so` ABIs and Podspec/iOS `.xcframework`) plus a minimal example app for device/emulator verification.
   - **Verification criteria**: Reproducible scripts ready for local/CI builds and example app configured.
 
 ## Phase 5 — Lifecycle, Repository Protocol, Profiles, and DX (`0/4`)
