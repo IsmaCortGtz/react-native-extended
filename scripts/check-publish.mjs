@@ -145,6 +145,7 @@ function main() {
     "package/wasm/rnx_wasm.js",
     "package/wasm/rnx_wasm_bg.wasm",
     "package/cpp/RnxExtendedBridge.cpp",
+    "package/cpp/RnxExtendedSpec.h",
     "package/cpp/include/rnx_ffi.h",
     "package/android/build.gradle",
     "package/android/src/main/java/com/rnxextended/RnxExtendedInitProvider.java",

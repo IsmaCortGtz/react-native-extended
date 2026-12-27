@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
 
 import { encode as encodeMsgpack } from "@msgpack/msgpack";
@@ -571,4 +573,48 @@ test("CommonJS build loads cleanly via require()", () => {
   assert.equal(typeof pkg.RnxError, "function");
   assert.equal(typeof pkg.native?.getNativeRnxModule, "function");
   assert.equal(typeof pkg.web?.WebExtensionRuntime, "function");
+});
+
+test("native packaging uses C++20, codegen-free autolinking, and single Android CMake build", () => {
+  const pkgRoot = path.resolve(import.meta.dirname, "../..");
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8"));
+  assert.equal("codegenConfig" in pkgJson, false);
+
+  const require = createRequire(import.meta.url);
+  const rnConfig = require(path.join(pkgRoot, "react-native.config.js"));
+  const androidCfg = rnConfig?.dependency?.platforms?.android;
+  assert.equal(androidCfg?.libraryName, "RnxExtendedSpec");
+  assert.equal(androidCfg?.cxxModuleCMakeListsPath, "src/main/jni/CMakeLists.txt");
+  assert.equal(androidCfg?.cxxModuleCMakeListsModuleName, "rnx_extended_cxxmodule");
+  assert.equal(androidCfg?.cxxModuleHeaderName, "RnxExtendedTurboModule");
+
+  const cmake = fs.readFileSync(path.join(pkgRoot, "android/src/main/jni/CMakeLists.txt"), "utf8");
+  assert.match(cmake, /set\(CMAKE_CXX_STANDARD 20\)/);
+  assert.match(cmake, /target_compile_features\(rnx_extended_cxxmodule PRIVATE cxx_std_20\)/);
+
+  const podspec = fs.readFileSync(path.join(pkgRoot, "react-native-extended.podspec"), "utf8");
+  assert.match(podspec, /"CLANG_CXX_LANGUAGE_STANDARD"\s*=>\s*"c\+\+20"/);
+
+  const gradle = fs.readFileSync(path.join(pkgRoot, "android/build.gradle"), "utf8");
+  assert.equal(gradle.includes("externalNativeBuild"), false);
+  assert.equal(gradle.includes("jniLibs.srcDirs"), false);
+
+  const specHeader = fs.readFileSync(path.join(pkgRoot, "cpp/RnxExtendedSpec.h"), "utf8");
+  assert.match(
+    specHeader,
+    /#if defined\(__ANDROID__\) \|\| __has_include\(<ReactCommon\/JavaTurboModule\.h>\)/,
+  );
+  assert.match(specHeader, /RnxExtendedSpec_ModuleProvider/);
+
+  const turboHeader = fs.readFileSync(path.join(pkgRoot, "cpp/RnxExtendedTurboModule.h"), "utf8");
+  assert.match(
+    turboHeader,
+    /namespace facebook::react\s*\{\s*using RnxExtendedTurboModule = ::rnx::RnxExtendedTurboModule;/,
+  );
+
+  const iosProvider = fs.readFileSync(
+    path.join(pkgRoot, "ios/RnxExtendedModuleProvider.mm"),
+    "utf8",
+  );
+  assert.match(iosProvider, /registerCxxModuleToGlobalModuleMap/);
 });
