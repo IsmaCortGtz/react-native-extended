@@ -4,6 +4,15 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Prepared patch `v0.2.1` (RN 0.89+ C++20, autolinking & duplicate Android build fixes)
+- **Summary**:
+  - Upgraded native C++ standard from C++17 to C++20 across `android/src/main/jni/CMakeLists.txt` (with `cxx_std_20`), `react-native-extended.podspec`, and `scripts/test-ffi.mjs`.
+  - Removed `codegenConfig` from `packages/react-native-extended/package.json` (which failed `@react-native/codegen` on `ArrayBuffer` and referenced an ungenerated `RnxExtendedSpec.h`), set `dependency.platforms.android.libraryName: "RnxExtendedSpec"` in `react-native.config.js`, and added Android-guarded stub `cpp/RnxExtendedSpec.h` with `RnxExtendedSpec_ModuleProvider`.
+  - Added `namespace facebook::react { using RnxExtendedTurboModule = ::rnx::RnxExtendedTurboModule; }` alias to `cpp/RnxExtendedTurboModule.h` and guarded iOS `+load` auto-registration (`registerCxxModuleToGlobalModuleMap`) in `ios/RnxExtendedModuleProvider.mm`.
+  - Removed duplicate `externalNativeBuild` blocks and `sourceSets.main.jniLibs` from `android/build.gradle` so `:app` compiles and packages `librnx_extended_cxxmodule.so` once.
+  - Added native packaging/autolinking regression test and `package/cpp/RnxExtendedSpec.h` publish check, then bumped workspace crates and npm packages to `0.2.1`.
+- **Next step**: Push `main` and annotated tag `v0.2.1` to trigger `.github/workflows/release.yml` when ready.
+
 ## 2026-12-27 — Bumped version to `v0.2.0` and triggered release deploy
 - **Summary**: Bumped workspace crates (`Cargo.toml`, `rnx-ffi`, `rnx-wasm`) and npm packages (`react-native-extended`, `@react-native-extended/cli`) to `0.2.0`, updated `LIBRARY_VERSION`, `CLI_VERSION`, `README.md` badge, and default fixture `requiredLibraryVersion` in `rnx-test-utils` (`^0.1.0` -> `>=0.1.0`). Pushed `main` and annotated tag `v0.2.0` to trigger `.github/workflows/release.yml` (including Android 16 KB page size & iOS `RnxFfi.xcframework` prebuilt binaries, `--require-native` publish check, and OIDC Trusted Publishing).
 

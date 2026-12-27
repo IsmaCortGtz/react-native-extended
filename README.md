@@ -12,7 +12,7 @@
 [![React Native](https://img.shields.io/badge/React%20Native-New%20Arch%20%3E%3D%200.76-6366F1.svg?style=flat-square)](#platform-architecture)
 [![WASM](https://img.shields.io/badge/WASM-wasmi%20%7C%20Native%20JSPI-A855F7.svg?style=flat-square)](#platform-architecture)
 [![Rust](https://img.shields.io/badge/Rust-Edition%202024-F97316.svg?style=flat-square)](#development)
-[![Status](https://img.shields.io/badge/status-MVP%20Ready%20(v0.2.0)-22C55E.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/guide/getting-started)
+[![Status](https://img.shields.io/badge/status-MVP%20Ready%20(v0.2.1)-22C55E.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/guide/getting-started)
 
 [Documentation](https://ismacortgtz.github.io/react-native-extended/) · [Features](#features) · [Usage](#usage) · [CLI](#cli-react-native-extendedcli) · [Presets & Security](#presets--security) · [Architecture](#platform-architecture) · [Publishing](#publishing) · [License](#license)
 
@@ -269,7 +269,7 @@ Push a `v*` tag (e.g., `v0.1.0`) to trigger [`.github/workflows/release.yml`](./
 | `pnpm rust:fmt` / `pnpm rust:clippy` / `pnpm rust:test` | Rust formatting, linting (`-D warnings`), and tests |
 | `pnpm check` | Full format, lint, build, typecheck, and Rust check suite |
 | `pnpm test` | Run core, native adapter, and CLI tests |
-| `pnpm test:ffi` | Compile and run C11 and C++17 host tests against `librnx_ffi.a` |
+| `pnpm test:ffi` | Compile and run C11 and C++20 host tests against `librnx_ffi.a` |
 | `pnpm wasm:build` / `pnpm wasm:smoke` | Build and smoke-test `rnx-wasm` (syncs to `packages/react-native-extended/wasm/`) |
 | `pnpm test:web` | Run headless Chrome browser suite (no `COOP`/`COEP`) |
 | `pnpm build:android` / `pnpm build:ios` | Cross-compile native static libraries (`--dry-run` supported) |

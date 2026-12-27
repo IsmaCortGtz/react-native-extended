@@ -507,13 +507,13 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
   const mock = createMockNativeModule();
   const runtime = new NativeExtensionRuntime({
     appVersion: "2.3.4",
-    libraryVersion: "0.2.0",
+    libraryVersion: "0.2.1",
     nativeModule: mock.mod,
   });
   const adapter = createNativeRuntimeAdapter(runtime, "android");
   const manager = new ExtensionManager({
     appVersion: "2.3.4",
-    libraryVersion: "0.2.0",
+    libraryVersion: "0.2.1",
     adapter,
     signaturePolicy: { policy: "optional" },
   });
@@ -527,7 +527,7 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
     (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED",
   );
   assert.equal(mock.stageCalls[0].options.appVersion, "2.3.4");
-  assert.equal(mock.stageCalls[0].options.libraryVersion, "0.2.0");
+  assert.equal(mock.stageCalls[0].options.libraryVersion, "0.2.1");
 
   // 2. onBeforeCommit returning false rolls back staged dir via storageCleanupStaged.
   const events = [];
@@ -559,7 +559,7 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
   assert.equal(upgraded.id, "com.example.demo");
   assert.equal(mock.stageCalls.at(-1).kind, "bytes");
   assert.equal(mock.stageCalls.at(-1).options.appVersion, "2.3.4");
-  assert.equal(mock.stageCalls.at(-1).options.libraryVersion, "0.2.0");
+  assert.equal(mock.stageCalls.at(-1).options.libraryVersion, "0.2.1");
   assert.equal(mock.committedDirs.length, 2);
 
   manager.dispose();

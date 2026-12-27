@@ -1,7 +1,7 @@
 /**
  * Public entry point for react-native-extended.
  */
-export const LIBRARY_VERSION = "0.2.0";
+export const LIBRARY_VERSION = "0.2.1";
 
 export * from "./types.js";
 export * from "./codec.js";

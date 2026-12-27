@@ -4,7 +4,7 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-27`
 - **Active plan**: `0003-native-readiness-and-dx.md` (`agent_docs/plans/0003-native-readiness-and-dx.md`) — `done`
-- **Current phase**: Released `v0.2.0` (prebuilt Android/iOS binaries, dual ESM/CJS, RN 0.89+ ready)
+- **Current phase**: Prepared patch `v0.2.1` locally (RN 0.89+ C++20, codegen-free autolinking, iOS auto-registration, single Android CMake build)
 - **Active plan progress**: `8/8 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done; Plan `0003`: `8/8` done)
 - **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
