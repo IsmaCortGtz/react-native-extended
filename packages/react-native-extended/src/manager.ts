@@ -1,4 +1,11 @@
 import {
+  type AvailableUpdate,
+  type CatalogExtensionItem,
+  type DownloadProgress,
+  RepositoryClient,
+  type RepositoryConfig,
+} from "./repository.ts";
+import {
   ExtensionRegistry,
   type InstallPolicyOptions,
   type PermissionChangeHandler,
@@ -92,6 +99,15 @@ export interface ExtensionManagerOptions {
   onPermissionChange?: PermissionChangeHandler;
   allowDowngrade?: boolean;
   allowPermissionEscalation?: boolean;
+  fetchImpl?: typeof fetch;
+}
+
+export interface InstallFromRepositoryOptions extends InstallOptions {
+  repositoryId?: string;
+  version?: string;
+  maxZipSize?: number;
+  signal?: AbortSignal;
+  onDownloadProgress?: (progress: DownloadProgress) => void;
 }
 
 export interface InstallOptions extends InstallPolicyOptions, ValidationCallbacks {
@@ -111,6 +127,7 @@ export class ExtensionManager {
   readonly appId: string;
   readonly adapter: RuntimeAdapter;
   readonly registry: ExtensionRegistry;
+  readonly repositories: RepositoryClient;
   private readonly defaultSignaturePolicy: SignaturePolicy;
   private readonly defaultPermissionChange?: PermissionChangeHandler;
   private readonly defaultAllowDowngrade: boolean;
@@ -122,6 +139,13 @@ export class ExtensionManager {
     this.appId = options.appId ?? "app";
     this.adapter = options.adapter;
     this.registry = new ExtensionRegistry(options.adapter.storage);
+    this.repositories = new RepositoryClient({
+      appVersion: this.appVersion,
+      libraryVersion: this.libraryVersion,
+      platform: this.adapter.platform,
+      appId: this.appId,
+      fetchImpl: options.fetchImpl,
+    });
     this.defaultSignaturePolicy = options.signaturePolicy ?? { policy: "none" };
     this.defaultPermissionChange = options.onPermissionChange;
     this.defaultAllowDowngrade = options.allowDowngrade ?? false;
@@ -251,6 +275,66 @@ export class ExtensionManager {
 
   dispose(): void {
     this.adapter.dispose();
+  }
+
+  addRepository(config: RepositoryConfig): void {
+    this.repositories.addRepository(config);
+  }
+
+  removeRepository(id: string): boolean {
+    return this.repositories.removeRepository(id);
+  }
+
+  getRepositories(): RepositoryConfig[] {
+    return this.repositories.getRepositories();
+  }
+
+  list(options?: {
+    repositoryId?: string;
+    compatibleOnly?: boolean;
+    signal?: AbortSignal;
+  }): Promise<CatalogExtensionItem[]> {
+    return this.repositories.list(options);
+  }
+
+  search(
+    query: string,
+    options?: {
+      repositoryId?: string;
+      compatibleOnly?: boolean;
+      limit?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<CatalogExtensionItem[]> {
+    return this.repositories.search(query, options);
+  }
+
+  async checkUpdates(options?: {
+    repositoryId?: string;
+    signal?: AbortSignal;
+  }): Promise<AvailableUpdate[]> {
+    const installed = await this.listExtensions();
+    return this.repositories.checkUpdates(installed, options);
+  }
+
+  async installFromRepository(
+    extensionId: string,
+    options: InstallFromRepositoryOptions = {},
+  ): Promise<InstalledExtensionRecord> {
+    const maxZipSize = options.maxZipSize ?? options.limits?.maxZipSize ?? 50 * 1024 * 1024;
+    const downloaded = await this.repositories.downloadExtension(extensionId, {
+      repositoryId: options.repositoryId,
+      version: options.version,
+      maxZipSize,
+      signal: options.signal,
+      onDownloadProgress: options.onDownloadProgress,
+    });
+    const existing = await this.registry.get(extensionId);
+    return this.installFromBytes(downloaded.zipBytes, {
+      ...options,
+      allowUpgrade: options.allowUpgrade ?? existing !== null,
+      source: options.source ?? `repo:${downloaded.repositoryId}`,
+    });
   }
 
   private async runStagedInstall(
