@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   rust-and-ts:
     runs-on: ubuntu-latest
@@ -18,7 +22,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
       - run: pnpm install --frozen-lockfile
+      - run: pnpm wasm:build
       - run: pnpm check
       - run: pnpm test
       - run: pnpm test:ffi

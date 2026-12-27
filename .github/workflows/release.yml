@@ -14,6 +14,9 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-verify-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,6 +42,9 @@ jobs:
   publish-crates:
     needs: verify
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-publish-crates-${{ github.ref }}
+      cancel-in-progress: false
     environment: release
     permissions:
       contents: read
@@ -69,6 +75,9 @@ jobs:
   publish-npm:
     needs: verify
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-publish-npm-${{ github.ref }}
+      cancel-in-progress: false
     environment: release
     permissions:
       contents: read
