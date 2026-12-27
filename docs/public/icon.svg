@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="react-native-extended icon">
+  <defs>
+    <linearGradient id="o1-cyan" x1="16" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+    <linearGradient id="o1-rust" x1="112" y1="112" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA580C" />
+      <stop offset="100%" stop-color="#FB923C" />
+    </linearGradient>
+    <linearGradient id="o1-core" x1="48" y1="48" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  </defs>
+
+  <!-- Sweeping React-cyan upper-left orbital arc -->
+  <path
+    d="M36 96 A42 42 0 0 1 88 30"
+    fill="none"
+    stroke="url(#o1-cyan)"
+    stroke-width="16"
+    stroke-linecap="round"
+  />
+
+  <!-- Interlocking Rust-orange lower-right counter orbital arc -->
+  <path
+    d="M105 56 A42 42 0 0 1 56 105"
+    fill="none"
+    stroke="url(#o1-rust)"
+    stroke-width="16"
+    stroke-linecap="round"
+  />
+
+  <!-- Central modular extension diamond node -->
+  <rect
+    x="51"
+    y="51"
+    width="26"
+    height="26"
+    rx="7"
+    fill="url(#o1-core)"
+    transform="rotate(45 64 64)"
+  />
+</svg>
