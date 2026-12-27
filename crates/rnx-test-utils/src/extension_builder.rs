@@ -122,7 +122,7 @@ pub struct ExtensionFixtureBuilder {
 }
 
 impl ExtensionFixtureBuilder {
-    /// Creates a new fixture builder with default metadata targeting library `^0.1.0` and app `^1.0.0`.
+    /// Creates a new fixture builder with default metadata targeting library `>=0.1.0` and app `^1.0.0`.
     #[must_use]
     pub fn new(id: impl Into<String>, version: impl Into<String>) -> Self {
         Self {
@@ -130,7 +130,7 @@ impl ExtensionFixtureBuilder {
             name: "Test Extension".to_owned(),
             version: version.into(),
             author: "rnx-test-utils".to_owned(),
-            required_library_version: "^0.1.0".to_owned(),
+            required_library_version: ">=0.1.0".to_owned(),
             required_app_version: "^1.0.0".to_owned(),
             icon: None,
             permissions: Vec::new(),

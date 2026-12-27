@@ -88,7 +88,7 @@ mod tests {
         assert_eq!(manifest["manifestVersion"], 1);
         assert_eq!(manifest["id"], "com.example.demo");
         assert_eq!(manifest["author"], "Example Org");
-        assert_eq!(manifest["requiredLibraryVersion"], "^0.1.0");
+        assert_eq!(manifest["requiredLibraryVersion"], ">=0.1.0");
         assert_eq!(manifest["requiredAppVersion"], "^1.0.0");
         assert_eq!(
             manifest["assets"][0]["sha256"].as_str().map(str::len),

@@ -4,6 +4,9 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Bumped version to `v0.2.0` and triggered release deploy
+- **Summary**: Bumped workspace crates (`Cargo.toml`, `rnx-ffi`, `rnx-wasm`) and npm packages (`react-native-extended`, `@react-native-extended/cli`) to `0.2.0`, updated `LIBRARY_VERSION`, `CLI_VERSION`, `README.md` badge, and default fixture `requiredLibraryVersion` in `rnx-test-utils` (`^0.1.0` -> `>=0.1.0`). Pushed `main` and annotated tag `v0.2.0` to trigger `.github/workflows/release.yml` (including Android 16 KB page size & iOS `RnxFfi.xcframework` prebuilt binaries, `--require-native` publish check, and OIDC Trusted Publishing).
+
 ## 2026-12-27 — Completed Plan 0003 (native readiness, prebuilt binaries pipeline, safety, dual ESM/CJS)
 - **Summary**:
   - `0003/P0.1` (`c72c27c`): registered Plan 0003 in `agent_docs/`.
