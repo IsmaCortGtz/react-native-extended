@@ -1,4 +1,16 @@
 import {
+  type CallOverrides,
+  type ExtensionConfigOverride,
+  type GlobalConfigInput,
+  type SignaturePolicyInput,
+  normalizeSignaturePolicy,
+  resolveRuntimeConfig,
+  resolveValidationConfig,
+  validateRuntimeLimits,
+  validateSignaturePolicy,
+  validateValidationLimits,
+} from "./presets.ts";
+import {
   type AvailableUpdate,
   type CatalogExtensionItem,
   type DownloadProgress,
@@ -94,13 +106,20 @@ export interface ExtensionManagerOptions {
   libraryVersion?: string;
   appId?: string;
   adapter: RuntimeAdapter;
-  signaturePolicy?: SignaturePolicy;
+  preset?: PresetName;
+  limits?: Partial<ValidationLimits>;
+  runtimeLimits?: Partial<RuntimeLimits>;
+  signaturePolicy?: SignaturePolicyInput;
+  trustedPublicKeys?: string[];
+  extensionOverrides?: Record<string, ExtensionConfigOverride>;
   onPermissionCheck?: PermissionCheckFn;
   onPermissionChange?: PermissionChangeHandler;
   allowDowngrade?: boolean;
   allowPermissionEscalation?: boolean;
   fetchImpl?: typeof fetch;
 }
+
+export interface ManagerCallOptions extends ManagerCallRuntimeOptions, CallOverrides {}
 
 export interface InstallFromRepositoryOptions extends InstallOptions {
   repositoryId?: string;
@@ -128,7 +147,8 @@ export class ExtensionManager {
   readonly adapter: RuntimeAdapter;
   readonly registry: ExtensionRegistry;
   readonly repositories: RepositoryClient;
-  private readonly defaultSignaturePolicy: SignaturePolicy;
+  private readonly globalConfig: GlobalConfigInput;
+  private readonly extensionOverrides = new Map<string, ExtensionConfigOverride>();
   private readonly defaultPermissionChange?: PermissionChangeHandler;
   private readonly defaultAllowDowngrade: boolean;
   private readonly defaultAllowPermissionEscalation: boolean;
@@ -146,7 +166,22 @@ export class ExtensionManager {
       appId: this.appId,
       fetchImpl: options.fetchImpl,
     });
-    this.defaultSignaturePolicy = options.signaturePolicy ?? { policy: "none" };
+    this.globalConfig = {
+      preset: options.preset,
+      limits: options.limits,
+      runtimeLimits: options.runtimeLimits,
+      signaturePolicy: options.signaturePolicy,
+      trustedPublicKeys: options.trustedPublicKeys,
+    };
+    if (options.extensionOverrides) {
+      for (const [extId, override] of Object.entries(options.extensionOverrides)) {
+        this.extensionOverrides.set(extId, override);
+      }
+    }
+    // Validate base configuration eagerly on construction.
+    resolveValidationConfig(this.globalConfig);
+    resolveRuntimeConfig(this.globalConfig);
+
     this.defaultPermissionChange = options.onPermissionChange;
     this.defaultAllowDowngrade = options.allowDowngrade ?? false;
     this.defaultAllowPermissionEscalation = options.allowPermissionEscalation ?? false;
@@ -154,6 +189,31 @@ export class ExtensionManager {
     if (options.onPermissionCheck) {
       this.adapter.setPermissionChecker(options.onPermissionCheck);
     }
+  }
+
+  setExtensionOverride(extensionId: string, override: ExtensionConfigOverride | null): void {
+    if (override === null) {
+      this.extensionOverrides.delete(extensionId);
+      return;
+    }
+    resolveValidationConfig(this.globalConfig, override);
+    resolveRuntimeConfig(this.globalConfig, override);
+    this.extensionOverrides.set(extensionId, override);
+  }
+
+  getResolvedConfig(extensionId?: string): {
+    validationLimits: ValidationLimits;
+    runtimeLimits: RuntimeLimits;
+    signaturePolicy: SignaturePolicy;
+  } {
+    const extOverride = extensionId ? this.extensionOverrides.get(extensionId) : undefined;
+    const validation = resolveValidationConfig(this.globalConfig, extOverride);
+    const runtimeLimits = resolveRuntimeConfig(this.globalConfig, extOverride);
+    return {
+      validationLimits: validation.limits,
+      runtimeLimits,
+      signaturePolicy: validation.signaturePolicy,
+    };
   }
 
   registerHostFunction(name: string, options: HostFunctionRegistration): void {
@@ -249,7 +309,7 @@ export class ExtensionManager {
     extensionId: string,
     functionName: string,
     input: TInput,
-    options: ManagerCallRuntimeOptions = {},
+    options: ManagerCallOptions = {},
   ): Promise<ManagerCallResult<TOutput>> {
     const record = await this.registry.get(extensionId);
     if (!record) {
@@ -270,7 +330,25 @@ export class ExtensionManager {
         { extensionId },
       );
     }
-    return this.adapter.call<TInput, TOutput>(extensionId, functionName, input, options);
+    const baseLimits = resolveRuntimeConfig(
+      this.globalConfig,
+      this.extensionOverrides.get(extensionId),
+      {
+        maxPayloadBytes: options.maxPayloadBytes,
+        fuelLimit: options.fuelLimit,
+        timeoutMs: options.timeoutMs,
+        verifyOnLoad: options.verifyOnLoad,
+      },
+    );
+    const mergedLimits: RuntimeLimits = {
+      ...baseLimits,
+      ...options.limits,
+    };
+    validateRuntimeLimits(mergedLimits);
+    return this.adapter.call<TInput, TOutput>(extensionId, functionName, input, {
+      ...options,
+      limits: mergedLimits,
+    });
   }
 
   dispose(): void {
@@ -321,7 +399,9 @@ export class ExtensionManager {
     extensionId: string,
     options: InstallFromRepositoryOptions = {},
   ): Promise<InstalledExtensionRecord> {
-    const maxZipSize = options.maxZipSize ?? options.limits?.maxZipSize ?? 50 * 1024 * 1024;
+    const resolved = this.getResolvedConfig(extensionId);
+    const maxZipSize =
+      options.maxZipSize ?? options.limits?.maxZipSize ?? resolved.validationLimits.maxZipSize;
     const downloaded = await this.repositories.downloadExtension(extensionId, {
       repositoryId: options.repositoryId,
       version: options.version,
@@ -351,10 +431,23 @@ export class ExtensionManager {
           }
         : undefined;
 
-    const requestedPolicy = options.signaturePolicy ?? this.defaultSignaturePolicy;
+    const resolvedGlobal = resolveValidationConfig(this.globalConfig);
+    const mergedLimits: ValidationLimits = {
+      ...resolvedGlobal.limits,
+      ...options.limits,
+    };
+    validateValidationLimits(mergedLimits);
+    const requestedPolicy = options.signaturePolicy
+      ? normalizeSignaturePolicy(
+          options.signaturePolicy,
+          options.preset ?? this.globalConfig.preset ?? "balanced",
+          this.globalConfig.trustedPublicKeys,
+        )
+      : resolvedGlobal.signaturePolicy;
+    validateSignaturePolicy(requestedPolicy);
     const stageOptions: StageOptions = {
-      preset: options.preset,
-      limits: options.limits,
+      preset: options.preset ?? this.globalConfig.preset,
+      limits: mergedLimits,
       signaturePolicy: requestedPolicy.policy === "tofu" ? { policy: "optional" } : requestedPolicy,
       source: options.source,
       callbacks,
