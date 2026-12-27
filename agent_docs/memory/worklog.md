@@ -4,6 +4,9 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Bumped version to `v0.1.1` for OIDC Trusted Publishing release
+- **Summary**: Since `0.1.0` was already manually bootstrapped on both npm and crates.io, bumped workspace crates (`Cargo.toml`, `rnx-ffi`, `rnx-wasm`) and npm packages (`react-native-extended`, `@react-native-extended/cli`) to `0.1.1`, updated `LIBRARY_VERSION` / `CLI_VERSION` / `README.md` badge, and made `scripts/smoke-wasm.mjs` read the expected version dynamically from `packages/react-native-extended/package.json`. Pushed `main` and annotated tag `v0.1.1` to trigger `.github/workflows/release.yml` via OIDC Trusted Publishing.
+
 ## 2026-12-27 — Switched release workflow to OIDC Trusted Publishing
 - **Summary**: Updated `.github/workflows/release.yml` to use OIDC Trusted Publishing with zero long-lived secrets for both **npm** (`publish-npm`: `environment: release`, `id-token: write`, no `registry-url`/`NODE_AUTH_TOKEN`, `npm install -g npm@latest`, `pnpm pack` rewriting `workspace:^`, `npm publish --access public --provenance`) and **crates.io** (`publish-crates`: `environment: release`, `id-token: write`, `rust-lang/crates-io-auth-action@v1` issuing a short-lived token). Updated `README.md` publishing notes and `agent_docs/memory/state.md`.
 - **Next step**: Enable GitHub Pages (GitHub Actions source), create the `release` environment on GitHub, bootstrap first releases once, and link Trusted Publishers on npmjs.com and crates.io.

@@ -4,7 +4,7 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 
 - **Last updated**: `2026-12-26`
 - **Active plan**: `0002-docs-and-publishing.md` (`agent_docs/plans/0002-docs-and-publishing.md`) — `done`
-- **Current phase**: Ready for GitHub Pages activation & `v0.1.0` release
+- **Current phase**: Ready for `v0.1.1` OIDC Trusted Publishing release
 - **Active plan progress**: `4/4 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done)
 - **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)

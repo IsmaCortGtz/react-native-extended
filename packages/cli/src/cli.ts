@@ -8,7 +8,7 @@ import {
 import type { ExtensionTemplate } from "./templates.ts";
 import type { VerifySignaturePolicy } from "./commands.ts";
 
-export const CLI_VERSION = "0.1.0";
+export const CLI_VERSION = "0.1.1";
 
 function parseFlags(args: string[]): { positional: string[]; flags: Map<string, string[]> } {
   const positional: string[] = [];

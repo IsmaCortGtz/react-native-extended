@@ -23,7 +23,10 @@ try {
   const wasmBytes = readFileSync(join(pkgDir, "rnx_wasm_bg.wasm"));
   await wasmMod.default({ module_or_path: wasmBytes });
 
-  assert.equal(wasmMod.coreVersion(), "0.1.0");
+  const expectedVersion = JSON.parse(
+    readFileSync(resolve(rootDir, "packages/react-native-extended/package.json"), "utf8"),
+  ).version;
+  assert.equal(wasmMod.coreVersion(), expectedVersion);
 
   // Validate valid signed package
   const validZip = readFileSync(join(corpusDir, "valid_v1_signed_a.zip"));

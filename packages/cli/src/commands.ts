@@ -392,7 +392,7 @@ export function verifyArchive(options: VerifyOptions): VerifySummary {
   assertSafeId(manifest.id);
   assertSemver(manifest.version, "manifest.version");
 
-  const libVersion = options.libVersion ?? "0.1.0";
+  const libVersion = options.libVersion ?? "0.1.1";
   if (!satisfiesSemverRange(libVersion, manifest.requiredLibraryVersion)) {
     throw new Error(
       `MANIFEST_INCOMPATIBLE_LIBRARY_VERSION: required ${manifest.requiredLibraryVersion}, actual ${libVersion}`,
