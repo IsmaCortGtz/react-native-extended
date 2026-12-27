@@ -4,6 +4,10 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Switched release workflow to OIDC Trusted Publishing
+- **Summary**: Updated `.github/workflows/release.yml` to use OIDC Trusted Publishing with zero long-lived secrets for both **npm** (`publish-npm`: `environment: release`, `id-token: write`, no `registry-url`/`NODE_AUTH_TOKEN`, `npm install -g npm@latest`, `pnpm pack` rewriting `workspace:^`, `npm publish --access public --provenance`) and **crates.io** (`publish-crates`: `environment: release`, `id-token: write`, `rust-lang/crates-io-auth-action@v1` issuing a short-lived token). Updated `README.md` publishing notes and `agent_docs/memory/state.md`.
+- **Next step**: Enable GitHub Pages (GitHub Actions source), create the `release` environment on GitHub, bootstrap first releases once, and link Trusted Publishers on npmjs.com and crates.io.
+
 ## 2026-12-26 — Completed Plan 0002 (VitePress docs, GitHub Pages, README, publishing prep)
 - **Summary**:
   - `0002/P1` (`eb444d5`): configured npm build outputs (`tsconfig.build.json` with `rewriteRelativeImportExtensions`, bundled `wasm/` sync in `scripts/build-wasm.mjs`, package exports/metadata/README/LICENSE for `react-native-extended` and `@react-native-extended/cli`), replaced relative `semver.ts` import in CLI with `react-native-extended` (`workspace:^`), updated `Cargo.toml` metadata across `rnx-core`/`rnx-ffi`/`rnx-wasm`, fixed podspec URLs, and added `scripts/check-publish.mjs` + `.github/workflows/release.yml`.

@@ -39,12 +39,20 @@ jobs:
   publish-crates:
     needs: verify
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Authenticate with crates.io (Trusted Publishing)
+        id: crates-auth
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        uses: rust-lang/crates-io-auth-action@v1
       - name: Publish Rust crates to crates.io
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
@@ -61,6 +69,7 @@ jobs:
   publish-npm:
     needs: verify
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -70,8 +79,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
           cache: "pnpm"
+      - name: Ensure npm supports Trusted Publishing (>= 11.5.1)
+        run: |
+          npm install -g npm@latest
+          echo "npm version: $(npm -v)"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -79,16 +91,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm wasm:build
       - run: pnpm build
-      - name: Publish npm packages
+      - name: Publish npm packages via OIDC Trusted Publishing
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
-          FLAGS="--access public --no-git-checks"
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          # Pack with pnpm so workspace:^ dependencies are rewritten to concrete ranges.
+          pnpm --filter react-native-extended pack --pack-destination "$TMP_DIR"
+          pnpm --filter @react-native-extended/cli pack --pack-destination "$TMP_DIR"
+
+          RNX_TGZ="$(ls "$TMP_DIR"/react-native-extended-*.tgz | grep -v 'react-native-extended-cli-')"
+          CLI_TGZ="$(ls "$TMP_DIR"/react-native-extended-cli-*.tgz)"
+
           if [ "$DRY_RUN" = "true" ]; then
-            FLAGS="$FLAGS --dry-run"
+            npm publish "$RNX_TGZ" --access public --dry-run
+            npm publish "$CLI_TGZ" --access public --dry-run
           else
-            FLAGS="$FLAGS --provenance"
+            npm publish "$RNX_TGZ" --access public --provenance
+            npm publish "$CLI_TGZ" --access public --provenance
           fi
-          pnpm --filter react-native-extended publish $FLAGS
-          pnpm --filter @react-native-extended/cli publish $FLAGS

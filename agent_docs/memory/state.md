@@ -12,7 +12,7 @@ Compact snapshot for cold-start and cross-agent/model handoffs. Update at the st
 ## Recommended Next Actions
 
 1. Enable **GitHub Pages → Source: GitHub Actions** in repository settings and push `main` to deploy the VitePress site via `.github/workflows/docs.yml`.
-2. Add `NPM_TOKEN` and `CARGO_REGISTRY_TOKEN` repository secrets and push tag `v0.1.0` (or run `.github/workflows/release.yml` with `dry_run: true`) to publish npm and crates.io packages.
+2. Create the GitHub `release` environment, bootstrap the initial manual publish for each new npm package and crate, link **OIDC Trusted Publishing** on npmjs.com and crates.io (`release.yml`, environment `release`), and test `.github/workflows/release.yml` with `dry_run: true` before pushing tag `v0.1.0`.
 3. Optional: run real device/emulator QA with `examples/rn-app/` after adding Android Rust targets and building `RnxFfi.xcframework` on macOS/CI.
 
 ## Verified Local Toolchain (`2026-12-26`)

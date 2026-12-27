@@ -240,7 +240,9 @@ pnpm wasm:build
 pnpm pack:check
 ```
 
-Push a `v*` tag (e.g., `v0.1.0`) to trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) with `CARGO_REGISTRY_TOKEN` and `NPM_TOKEN` configured as repository secrets.
+Push a `v*` tag (e.g., `v0.1.0`) to trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml), which uses **OIDC Trusted Publishing** for both **npm** and **crates.io** inside the GitHub `release` environment — no long-lived `NPM_TOKEN` or `CARGO_REGISTRY_TOKEN` secrets required.
+
+> **First-time bootstrap:** Both npmjs.com and crates.io require each brand-new package/crate name to be published manually once before linking its GitHub Actions Trusted Publisher (`release.yml`, environment `release`). After that initial publish, revoke any temporary local token and let CI handle all future releases.
 
 ## Development
 
