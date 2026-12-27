@@ -18,11 +18,7 @@ import {
 
 export interface WebHostFunctionHandler {
   spec: HostFunctionSpec;
-  handler: (
-    payload: unknown,
-    codec: Codec,
-    context: HostCallContext,
-  ) => unknown | Promise<unknown>;
+  handler: (payload: unknown, codec: Codec, context: HostCallContext) => unknown | Promise<unknown>;
 }
 
 export interface WorkerInvokeInput {

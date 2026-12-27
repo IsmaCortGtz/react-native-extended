@@ -6,10 +6,7 @@ import { encode as encodeMsgpack } from "@msgpack/msgpack";
 
 import { createNativeRuntimeAdapter } from "../../dist/esm/adapters.js";
 import { ExtensionManager } from "../../dist/esm/manager.js";
-import {
-  getNativeRnxModule,
-  setNativeRnxModule,
-} from "../../dist/esm/native/NativeRnxExtended.js";
+import { getNativeRnxModule, setNativeRnxModule } from "../../dist/esm/native/NativeRnxExtended.js";
 import { NativeExtensionRuntime } from "../../dist/esm/native/runtime.js";
 import { RnxError } from "../../dist/esm/types.js";
 
@@ -122,7 +119,14 @@ function createMockNativeModule() {
         return true;
       },
       validateAndExtractFile: async (opId, zipPath, stagingRoot, destDir, optionsJson) => {
-        stageCalls.push({ kind: "file", opId, zipPath, stagingRoot, destDir, options: JSON.parse(optionsJson) });
+        stageCalls.push({
+          kind: "file",
+          opId,
+          zipPath,
+          stagingRoot,
+          destDir,
+          options: JSON.parse(optionsJson),
+        });
         validationDispatcher?.(
           opId,
           JSON.stringify({

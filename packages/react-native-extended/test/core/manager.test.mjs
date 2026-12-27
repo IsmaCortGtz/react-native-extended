@@ -283,7 +283,8 @@ test("ExtensionManager supports async onBeforeCommit hook with rollback on cance
           return false;
         },
       }),
-    (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED" && err.numericCode === 1401,
+    (err) =>
+      err instanceof RnxError && err.code === "OPERATION_ABORTED" && err.numericCode === 1401,
   );
   assert.equal(await manager.getExtension("com.example.review"), null);
   assert.equal(mock.rollbackCount, 1);

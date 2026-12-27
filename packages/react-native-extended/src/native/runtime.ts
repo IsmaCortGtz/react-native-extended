@@ -51,11 +51,7 @@ interface RegisteredHostEntry {
   requiredPermission?: string;
   defaultCodec: Codec;
   isAsync: boolean;
-  handler: (
-    payload: unknown,
-    codec: Codec,
-    context: HostCallContext,
-  ) => unknown | Promise<unknown>;
+  handler: (payload: unknown, codec: Codec, context: HostCallContext) => unknown | Promise<unknown>;
 }
 
 interface HostCallMetaWire {

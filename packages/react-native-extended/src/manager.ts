@@ -75,11 +75,7 @@ export interface HostFunctionRegistration {
   permission?: string;
   codec?: Codec;
   isAsync?: boolean;
-  handler: (
-    payload: unknown,
-    codec: Codec,
-    context: HostCallContext,
-  ) => unknown | Promise<unknown>;
+  handler: (payload: unknown, codec: Codec, context: HostCallContext) => unknown | Promise<unknown>;
 }
 
 export interface ManagerStorage extends RegistryStorage {
