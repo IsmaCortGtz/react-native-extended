@@ -163,11 +163,17 @@ function main() {
       );
     }
 
+    const pageSizeFlag = "-C link-arg=-Wl,-z,max-page-size=16384";
+    const rustFlags = process.env.RUSTFLAGS
+      ? `${process.env.RUSTFLAGS} ${pageSizeFlag}`
+      : pageSizeFlag;
+
     execFileSync("cargo", args, {
       cwd: ROOT,
       stdio: "inherit",
       env: {
         ...process.env,
+        RUSTFLAGS: rustFlags,
         [spec.linkerEnv]: clangBin,
         [spec.arEnv]: arBin,
         [spec.ccEnv]: clangBin,

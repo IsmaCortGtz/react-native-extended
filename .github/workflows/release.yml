@@ -39,6 +39,56 @@ jobs:
       - run: pnpm test:web
       - run: pnpm pack:check
 
+  build-android:
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-build-android-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - name: Build Android librnx_ffi.a (all ABIs, 16 KB page size)
+        run: |
+          if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -n "${ANDROID_NDK_LATEST_HOME:-}" ]; then
+            export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          fi
+          node scripts/build-android.mjs --profile=release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rnx-android-jnilibs
+          path: packages/react-native-extended/android/src/main/jniLibs
+          retention-days: 1
+          if-no-files-found: error
+
+  build-ios:
+    needs: verify
+    runs-on: macos-latest
+    concurrency:
+      group: ${{ github.workflow }}-build-ios-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+      - name: Build iOS RnxFfi.xcframework
+        run: node scripts/build-ios.mjs --profile=release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rnx-ios-xcframework
+          path: packages/react-native-extended/ios/Frameworks/RnxFfi.xcframework
+          retention-days: 1
+          if-no-files-found: error
+
   publish-crates:
     needs: verify
     runs-on: ubuntu-latest
@@ -73,7 +123,7 @@ jobs:
           fi
 
   publish-npm:
-    needs: verify
+    needs: [verify, build-android, build-ios]
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-publish-npm-${{ github.ref }}
@@ -97,9 +147,19 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: rnx-android-jnilibs
+          path: packages/react-native-extended/android/src/main/jniLibs
+      - uses: actions/download-artifact@v4
+        with:
+          name: rnx-ios-xcframework
+          path: packages/react-native-extended/ios/Frameworks/RnxFfi.xcframework
       - run: pnpm install --frozen-lockfile
       - run: pnpm wasm:build
       - run: pnpm build
+      - name: Verify publish artifacts including prebuilt Android/iOS binaries
+        run: node scripts/check-publish.mjs --require-native
       - name: Publish npm packages via OIDC Trusted Publishing
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}

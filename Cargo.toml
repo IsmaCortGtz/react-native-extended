@@ -18,3 +18,9 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = "warn"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
