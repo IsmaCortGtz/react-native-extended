@@ -2,11 +2,11 @@
 
 Compact snapshot for cold-start and cross-agent/model handoffs. Update at the start and end of every session.
 
-- **Last updated**: `2026-12-26`
-- **Active plan**: `0002-docs-and-publishing.md` (`agent_docs/plans/0002-docs-and-publishing.md`) — `done`
-- **Current phase**: Ready for `v0.1.1` OIDC Trusted Publishing release
-- **Active plan progress**: `4/4 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done)
-- **In progress (`in_progress`)**: None
+- **Last updated**: `2026-12-27`
+- **Active plan**: `0003-native-readiness-and-dx.md` (`agent_docs/plans/0003-native-readiness-and-dx.md`) — `in_progress`
+- **Current phase**: Plan 0003 — Native readiness, prebuilt binaries pipeline, runtime safety & DX improvements
+- **Active plan progress**: `0/8 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done)
+- **In progress (`in_progress`)**: `0003/P0.1`
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
