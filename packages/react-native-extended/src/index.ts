@@ -12,5 +12,4 @@ export * from "./repository.js";
 export * from "./manager.js";
 export * from "./adapters.js";
 import * as native from "./native/index.js";
-import * as web from "./web/index.js";
-export { native, web };
+export { native };

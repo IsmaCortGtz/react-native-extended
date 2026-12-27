@@ -88,10 +88,10 @@ On **`react-native-web`** (`src/extensions.web.ts`), swap in `createWebRuntimeAd
 import {
   ExtensionManager,
   createWebRuntimeAdapter,
-  web,
 } from "react-native-extended";
+import { WebExtensionRuntime } from "react-native-extended/web";
 
-const runtime = new web.WebExtensionRuntime({
+const runtime = new WebExtensionRuntime({
   appVersion: "1.4.0",
   rnxWasmJsUrl: new URL("react-native-extended/wasm", import.meta.url).href,
   rnxWasmBinaryUrl: new URL(

@@ -69,8 +69,8 @@ On `react-native-web`, swap the adapter (create `src/extensions.web.ts`):
 import {
   ExtensionManager,
   createWebRuntimeAdapter,
-  web,
 } from "react-native-extended";
+import { WebExtensionRuntime } from "react-native-extended/web";
 
 const workerUrl = new URL("react-native-extended/worker", import.meta.url);
 const rnxWasmJsUrl = new URL("react-native-extended/wasm", import.meta.url).href;
@@ -79,7 +79,7 @@ const rnxWasmBinaryUrl = new URL(
   import.meta.url,
 ).href;
 
-const runtime = new web.WebExtensionRuntime({
+const runtime = new WebExtensionRuntime({
   appVersion: "1.4.0",
   rnxWasmJsUrl,
   rnxWasmBinaryUrl,

@@ -13,8 +13,8 @@ Use React Native's platform file extension (`extensions.web.ts`) so native build
 import {
   ExtensionManager,
   createWebRuntimeAdapter,
-  web,
 } from "react-native-extended";
+import { WebExtensionRuntime } from "react-native-extended/web";
 
 const workerUrl = new URL("react-native-extended/worker", import.meta.url);
 const rnxWasmJsUrl = new URL("react-native-extended/wasm", import.meta.url).href;
@@ -23,7 +23,7 @@ const rnxWasmBinaryUrl = new URL(
   import.meta.url,
 ).href;
 
-const webRuntime = new web.WebExtensionRuntime({
+const webRuntime = new WebExtensionRuntime({
   appVersion: "1.4.0",
   dbName: "myapp-extensions",
   opfsRoot: "myapp-extensions",

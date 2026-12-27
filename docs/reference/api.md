@@ -1,6 +1,6 @@
 # TypeScript API Reference
 
-All primary exports come from `"react-native-extended"`. Platform-specific runtimes are exposed via `"react-native-extended/native"` and `"react-native-extended/web"` (as well as the `native` and `web` namespaces).
+Core exports and the `native` namespace come from `"react-native-extended"`. Platform-specific runtimes are exposed via `"react-native-extended/native"` and `"react-native-extended/web"` (the Web runtime is intentionally excluded from the root entrypoint so Metro never traverses Web-only dynamic imports on iOS/Android).
 
 ## `ExtensionManager`
 
@@ -12,7 +12,7 @@ Central coordinator for installation, lifecycle, host functions, presets, reposi
 | --- | --- | --- |
 | `appVersion` | `string` | Host application SemVer version. |
 | `adapter` | `RuntimeAdapter` | Created via `createNativeRuntimeAdapter()` or `createWebRuntimeAdapter()`. |
-| `libraryVersion` | `string?` | Defaults to `LIBRARY_VERSION` (`"0.1.0"`). |
+| `libraryVersion` | `string?` | Defaults to `LIBRARY_VERSION`. |
 | `appId` | `string?` | Used for repository `{{appId}}` template expansion. |
 | `preset` | `PresetName?` | `"balanced"` (default), `"assetHeavy"`, `"dataIntensive"`, `"computeHeavy"`, `"strict"`. |
 | `limits` | `Partial<ValidationLimits>?` | Global ZIP/manifest limit overrides. |
@@ -34,7 +34,7 @@ Central coordinator for installation, lifecycle, host functions, presets, reposi
 
 - `native.NativeExtensionRuntime` — CxxTurboModule / JSI wrapper managing OS private sandbox storage, `verifyOnLoad`, and non-blocking Rust worker execution.
 - `createNativeRuntimeAdapter(runtime, platform)` — Connects `NativeExtensionRuntime` to `ExtensionManager`.
-- `web.WebExtensionRuntime` — Web adapter wrapping `rnx-wasm` validator, OPFS + IndexedDB storage, Blob URL cleanup, and Web Worker pool (JSPI + resumable `wasmi` fallback).
+- `WebExtensionRuntime` (from `"react-native-extended/web"`) — Web adapter wrapping `rnx-wasm` validator, OPFS + IndexedDB storage, Blob URL cleanup, and Web Worker pool (JSPI + resumable `wasmi` fallback).
 - `createWebRuntimeAdapter(runtime)` — Connects `WebExtensionRuntime` to `ExtensionManager`.
 
 ## Helpers & Sub-Modules
