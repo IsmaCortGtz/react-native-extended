@@ -7,18 +7,19 @@
 **Secure, sandboxed `.zip` extensions with SHA-256 verified assets and 100% isolated WebAssembly functions for iOS, Android, and `react-native-web`.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](./LICENSE)
+[![Docs](https://img.shields.io/badge/docs-VitePress-646CFF.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/)
 [![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android%20%7C%20Web-38BDF8.svg?style=flat-square)](#platform-architecture)
 [![React Native](https://img.shields.io/badge/React%20Native-New%20Arch%20%3E%3D%200.76-6366F1.svg?style=flat-square)](#platform-architecture)
 [![WASM](https://img.shields.io/badge/WASM-wasmi%20%7C%20Native%20JSPI-A855F7.svg?style=flat-square)](#platform-architecture)
 [![Rust](https://img.shields.io/badge/Rust-Edition%202024-F97316.svg?style=flat-square)](#development)
-[![Status](https://img.shields.io/badge/status-Early%20Development-FACC15.svg?style=flat-square)](#development)
+[![Status](https://img.shields.io/badge/status-MVP%20Ready%20(v0.1.0)-22C55E.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/guide/getting-started)
 
-[Features](#features) · [Usage](#usage) · [Presets & Security](#presets--security) · [Architecture](#platform-architecture) · [Development](#development) · [License](#license)
+[Documentation](https://ismacortgtz.github.io/react-native-extended/) · [Features](#features) · [Usage](#usage) · [CLI](#cli-react-native-extendedcli) · [Presets & Security](#presets--security) · [Architecture](#platform-architecture) · [Publishing](#publishing) · [License](#license)
 
 </div>
 
-> [!NOTE]
-> `react-native-extended` is currently in active early development (Phase 0). The monorepo scaffolding is ready, and the usage examples below reflect the target public API being built under [Plan 0001](./agent_docs/plans/0001-core-architecture-mvp.md).
+> [!TIP]
+> Full React Native integration guides, bundler setup, API reference, and specs live in the [documentation site](https://ismacortgtz.github.io/react-native-extended/).
 
 ## Features
 
@@ -27,7 +28,7 @@
 - **Streaming Anti-Zip-Bomb Validation**: Real decompressed byte counting (never trusting spoofed headers), configurable per-file/total/entry/ratio/manifest limits, Zip Slip and symlink rejection, duplicate entry detection, and live abortable host callbacks.
 - **Strict Integrity & Optional Signing**: Streaming SHA-256 verification for every asset and `.wasm` module (zero orphans, zero missing files), SemVer checks for both library and host app, and optional Ed25519 manifest signing (`none`, `optional`, `pinned`, `tofu`).
 - **100% Isolated WASM Execution**: One `.wasm` module per function, immutable compiled module caching, and a fresh `Store`/`Instance` per invocation with fuel metering, memory limits, and timeout interruption.
-- **Language-Agnostic ABI with High-Throughput `raw` Mode**: Linear-memory ABI (`rnx_alloc`/`rnx_dealloc`) supporting `raw` (zero-serialization binary buffers for heavy workloads like file conversion), `msgpack`, and `json`.
+- **Language-Agnostic ABI with High-Throughput `raw` Mode**: Linear-memory ABI (`rnx_alloc`/`rnx_dealloc`/`rnx_invoke`) supporting `raw` (zero-serialization binary buffers for heavy workloads like file conversion), `msgpack`, and `json`.
 - **Two-Layer Permissions**: Static import filtering per extension/function plus a dynamic runtime `onPermissionCheck` hook.
 - **Lifecycle & Remote Repositories**: Tracking by `id`, atomic upgrades with rollback, anti-downgrade protection, new-permission alerts, and repository URL templates (`?a={{app}}&l={{library}}&p={{platform}}`).
 
@@ -37,34 +38,78 @@
 
 ```bash
 pnpm add react-native-extended
+# Optional CLI for building, signing, and verifying extensions
+pnpm add -D @react-native-extended/cli
 ```
 
 ### 1. Initialize `ExtensionManager` and Register Host Functions
 
-```ts
-import { ExtensionManager } from "react-native-extended";
+On **iOS & Android** (`src/extensions.ts`):
 
-const manager = new ExtensionManager({
+```ts
+import { Platform } from "react-native";
+import {
+  ExtensionManager,
+  createNativeRuntimeAdapter,
+  native,
+} from "react-native-extended";
+
+const runtime = new native.NativeExtensionRuntime({
+  appVersion: "1.4.0",
+});
+
+export const manager = new ExtensionManager({
   appVersion: "1.4.0",
   appId: "com.example.app",
   preset: "balanced",
   signaturePolicy: "tofu",
   limits: {
-    maxFileSize: 50 * 1024 * 1024, // Override preset limit per app
+    maxFileSize: 50 * 1024 * 1024,
   },
-  onPermissionCheck: async ({ extensionId, fnName, permission }) => {
-    // Allow dynamic authorization, live revocation, or rate limiting
-    return permission !== "network.fetch" || userApproved(extensionId, fnName);
+  adapter: createNativeRuntimeAdapter(
+    runtime,
+    Platform.OS === "ios" ? "ios" : "android",
+  ),
+  onPermissionCheck: async ({ extensionId, functionName, permission }) => {
+    return permission !== "network.fetch" || userApproved(extensionId, functionName);
   },
 });
 
-// Expose a custom async JS/TS API to authorized WASM functions
 manager.registerHostFunction("storage.getItem", {
   permission: "storage.read",
   codec: "json",
-  handler: async (key: string) => {
-    return loadValueFromAppStorage(key);
-  },
+  handler: async (key: unknown) => loadValueFromAppStorage(String(key)),
+});
+```
+
+On **`react-native-web`** (`src/extensions.web.ts`), swap in `createWebRuntimeAdapter`:
+
+```ts
+import {
+  ExtensionManager,
+  createWebRuntimeAdapter,
+  web,
+} from "react-native-extended";
+
+const runtime = new web.WebExtensionRuntime({
+  appVersion: "1.4.0",
+  rnxWasmJsUrl: new URL("react-native-extended/wasm", import.meta.url).href,
+  rnxWasmBinaryUrl: new URL(
+    "react-native-extended/wasm/rnx_wasm_bg.wasm",
+    import.meta.url,
+  ).href,
+  workerFactory: () =>
+    new Worker(new URL("react-native-extended/worker", import.meta.url), {
+      type: "module",
+    }),
+});
+
+export const manager = new ExtensionManager({
+  appVersion: "1.4.0",
+  appId: "com.example.app",
+  preset: "balanced",
+  signaturePolicy: "tofu",
+  adapter: createWebRuntimeAdapter(runtime),
 });
 ```
 
@@ -72,20 +117,21 @@ manager.registerHostFunction("storage.getItem", {
 
 ```ts
 const installed = await manager.installFromFile("file:///path/to/my-extension.zip", {
-  onManifest: async (manifest) => {
-    console.log(`Installing ${manifest.id} v${manifest.version} by ${manifest.author}`);
+  onManifest: (manifest, signature) => {
+    console.log(`Installing ${manifest.id}@${manifest.version} (${signature.status})`);
   },
   onProgress: ({ processedEntries, totalBytes }) => {
     console.log(`Entries: ${processedEntries}, Bytes: ${totalBytes}`);
   },
-  onSuspicious: async (warning, abort) => {
-    console.warn("Suspicious package detected:", warning.code, warning.detail);
+  onSuspicious: (warning, abort) => {
     if (warning.severity === "high") {
       abort(); // Stops streaming extraction immediately and cleans up temp files
     }
   },
 });
 ```
+
+*(On Web, use `manager.installFromBytes(zipBytes, options)`.)*
 
 ### 3. Access Verified Assets and Execute Isolated WASM Functions
 
@@ -103,10 +149,15 @@ const summary = await manager.call<{ text: string }, { words: number }>(
 );
 
 // Call a high-throughput raw binary function (no JSON/base64 serialization)
-const converted = await manager.call<Uint8Array, Uint8Array>(installed.id, "convertAudio", rawBytes, {
-  codec: "raw",
-  maxPayloadBytes: 128 * 1024 * 1024,
-});
+const converted = await manager.call<Uint8Array, Uint8Array>(
+  installed.id,
+  "convertAudio",
+  rawBytes,
+  {
+    codec: "raw",
+    maxPayloadBytes: 128 * 1024 * 1024,
+  },
+);
 ```
 
 ### 4. Remote Repositories and Updates
@@ -129,9 +180,18 @@ for (const update of updates) {
 }
 ```
 
-## Presets & Security
+## CLI (`@react-native-extended/cli`)
 
-### Configuration Presets
+Scaffold, pack, sign, and verify extensions written in Rust or AssemblyScript:
+
+```bash
+rnx init ./my-ext --id com.example.myext --template rust
+rnx keygen --out ./signing-key.json
+rnx pack --dir ./my-ext --out ./dist/my-ext.zip --key ./signing-key.json
+rnx verify --zip ./dist/my-ext.zip --app-version 1.0.0 --policy pinned --trusted-key "<BASE64_PUBKEY>"
+```
+
+## Presets & Security
 
 Every limit and runtime policy can be adjusted globally, per extension, or per call:
 
@@ -141,7 +201,7 @@ Every limit and runtime policy can be adjusted globally, per extension, or per c
 | `assetHeavy` | Themes, media packs, audio/video | Higher file/total asset limits, stricter WASM compute limits |
 | `dataIntensive` | File conversion, batch binary processing | Large `raw` payload ceilings and tuned buffer transfers |
 | `computeHeavy` | Filters, parsers, simulations | Larger fuel/timeout budgets with tight permission defaults |
-| `strict` | High-security / regulated ecosystems | Minimal resource ceilings and conservative validation thresholds |
+| `strict` | High-security / regulated ecosystems | Minimal resource ceilings, `verifyOnLoad: "all"`, and `pinned` Ed25519 signing |
 
 ### Ed25519 Signature Policies
 
@@ -160,20 +220,29 @@ Every limit and runtime policy can be adjusted globally, per extension, or per c
 | WASM Runtime | **`wasmi`** (pure Rust interpreter, iOS W^X safe) | **Native WASM** + JSPI (fallback: resumable `wasmi`) |
 | ZIP / Manifest Validator | Native `crates/rnx-core` (streaming from disk) | `crates/rnx-wasm` (`rnx-core` compiled to WASM) |
 | File Storage | Private OS sandbox filesystem | **OPFS** (Origin Private File System) |
-| Registry / Catalog | Managed in private storage | **IndexedDB** (ACID transactions) |
+| Registry / Catalog | Atomic `registry.json` | **IndexedDB** (ACID transactions) |
 | Asset Delivery | `file://` URIs & binary reads | `Blob` / `URL.createObjectURL` with explicit cleanup |
 
+## Publishing
+
+| Package | Registry | Notes |
+| --- | --- | --- |
+| `react-native-extended` | npm | Bundles `dist/`, `wasm/`, `cpp/`, `android/`, `ios/`, `codegen/`, Podspec, and autolinking config |
+| `@react-native-extended/cli` | npm | Bundles `bin/rnx.mjs` and compiled `dist/` CLI commands |
+| `rnx-core` | crates.io | Published first (no local path deps) |
+| `rnx-ffi` | crates.io | Published after `rnx-core` |
+| `rnx-wasm` | crates.io | Published after `rnx-core` |
+
+Verify all npm tarballs and Rust crate packages locally before tagging a release:
+
+```bash
+pnpm wasm:build
+pnpm pack:check
+```
+
+Push a `v*` tag (e.g., `v0.1.0`) to trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) with `CARGO_REGISTRY_TOKEN` and `NPM_TOKEN` configured as repository secrets.
+
 ## Development
-
-### Prerequisites
-
-- **Node.js** `>= 24`
-- **pnpm** (`corepack enable` or standalone install)
-- **Rust** toolchain (`rustc`, `cargo`, `rustfmt`, `clippy`)
-- Optional for platform builds:
-  - `wasm32-unknown-unknown` target (Web WASM core)
-  - Android NDK + Android Rust targets
-  - macOS / Xcode (iOS `.xcframework`)
 
 ### Monorepo Layout
 
@@ -184,26 +253,26 @@ Every limit and runtime policy can be adjusted globally, per extension, or per c
 | `crates/rnx-wasm` | `rnx-core` compiled to WebAssembly for Web validation parity and resumable fallback |
 | `packages/react-native-extended` | Unified TypeScript API, presets, repository client, and platform adapters |
 | `packages/cli` | CLI to initialize, pack, sign, and verify extensions |
+| `examples/rn-app` | Minimal React Native New Architecture example app |
+| `docs/` | VitePress documentation site and formal specifications (`docs/spec/`) |
 
-### Setup and Verification
-
-```bash
-pnpm install
-pnpm check
-```
-
-Common commands:
+### Common Commands
 
 | Command | Description |
 | --- | --- |
 | `pnpm format` | Format JS/TS/JSON/TOML files with `oxfmt` |
-| `pnpm format:check` | Verify formatting with `oxfmt --check` |
 | `pnpm lint` | Lint JS/TS files with `oxlint` |
+| `pnpm build` | Build TypeScript packages (`dist/` + `.d.ts`) |
 | `pnpm typecheck` | Run TypeScript type checks across workspace packages |
-| `pnpm rust:fmt` | Format all Rust crates with `cargo fmt --all` |
-| `pnpm rust:clippy` | Lint Rust workspace with `-D warnings` |
-| `pnpm rust:test` | Run all Rust unit and integration tests |
-| `pnpm check` | Run all format, lint, typecheck, and Rust test checks |
+| `pnpm rust:fmt` / `pnpm rust:clippy` / `pnpm rust:test` | Rust formatting, linting (`-D warnings`), and tests |
+| `pnpm check` | Full format, lint, build, typecheck, and Rust check suite |
+| `pnpm test` | Run core, native adapter, and CLI tests |
+| `pnpm test:ffi` | Compile and run C11 and C++17 host tests against `librnx_ffi.a` |
+| `pnpm wasm:build` / `pnpm wasm:smoke` | Build and smoke-test `rnx-wasm` (syncs to `packages/react-native-extended/wasm/`) |
+| `pnpm test:web` | Run headless Chrome browser suite (no `COOP`/`COEP`) |
+| `pnpm build:android` / `pnpm build:ios` | Cross-compile native static libraries (`--dry-run` supported) |
+| `pnpm docs:dev` / `pnpm docs:build` | Run or build the VitePress documentation site |
+| `pnpm pack:check` | Verify npm tarballs and Rust crates before publishing |
 
 ### Contributing Guidelines
 
