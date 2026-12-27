@@ -1,20 +1,61 @@
 {
   "name": "@react-native-extended/cli",
   "version": "0.1.0",
-  "private": true,
+  "description": "CLI tool to initialize, generate Ed25519 keys, pack, sign, and verify react-native-extended .zip extensions.",
+  "keywords": [
+    "cli",
+    "ed25519",
+    "react-native",
+    "react-native-extended",
+    "wasm",
+    "zip"
+  ],
+  "homepage": "https://ismacortgtz.github.io/react-native-extended/reference/cli",
+  "bugs": {
+    "url": "https://github.com/IsmaCortGtz/react-native-extended/issues"
+  },
   "license": "MIT",
+  "author": "IsmaCortGtz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IsmaCortGtz/react-native-extended.git",
+    "directory": "packages/cli"
+  },
   "bin": {
     "rnx": "./bin/rnx.mjs"
   },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/cli.test.mjs"
+    "test": "pnpm build && node --test test/cli.test.mjs"
+  },
+  "dependencies": {
+    "react-native-extended": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

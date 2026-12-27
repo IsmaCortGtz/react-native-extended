@@ -4,5 +4,13 @@
     "correctness": "error",
     "suspicious": "warn"
   },
-  "ignorePatterns": ["target/**", "node_modules/**", "dist/**", "pkg/**"]
+  "ignorePatterns": [
+    "target/**",
+    "node_modules/**",
+    "dist/**",
+    "pkg/**",
+    "**/wasm/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**"
+  ]
 }

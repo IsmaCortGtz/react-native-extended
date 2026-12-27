@@ -11,6 +11,11 @@ coverage/
 
 # WASM build outputs
 pkg/
+packages/react-native-extended/wasm/
+
+# Docs build outputs
+docs/.vitepress/cache/
+docs/.vitepress/dist/
 
 # Mobile local build artifacts
 ios/build/

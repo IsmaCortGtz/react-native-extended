@@ -1,21 +1,77 @@
 {
   "name": "react-native-extended",
   "version": "0.1.0",
+  "description": "Sandboxed .zip extensions with SHA-256 verified assets, Ed25519 signing, and isolated WebAssembly functions for iOS, Android, and react-native-web.",
+  "keywords": [
+    "ed25519",
+    "extensions",
+    "jsi",
+    "new-architecture",
+    "plugins",
+    "react-native",
+    "react-native-web",
+    "sandbox",
+    "turbomodule",
+    "wasm",
+    "wasmi",
+    "webassembly"
+  ],
+  "homepage": "https://ismacortgtz.github.io/react-native-extended/",
+  "bugs": {
+    "url": "https://github.com/IsmaCortGtz/react-native-extended/issues"
+  },
   "license": "MIT",
+  "author": "IsmaCortGtz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IsmaCortGtz/react-native-extended.git",
+    "directory": "packages/react-native-extended"
+  },
   "files": [
-    "src",
+    "dist",
+    "wasm",
     "codegen",
     "cpp",
+    "!cpp/tests",
     "android",
     "ios",
     "react-native-extended.podspec",
-    "react-native.config.js"
+    "react-native.config.js",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./native": {
+      "types": "./dist/native/index.d.ts",
+      "default": "./dist/native/index.js"
+    },
+    "./web": {
+      "types": "./dist/web/index.d.ts",
+      "default": "./dist/web/index.js"
+    },
+    "./worker": "./dist/web/worker/entry.js",
+    "./wasm": {
+      "types": "./wasm/rnx_wasm.d.ts",
+      "default": "./wasm/rnx_wasm.js"
+    },
+    "./wasm/rnx_wasm_bg.wasm": "./wasm/rnx_wasm_bg.wasm",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test:core": "node --test test/core/*.test.mjs",
     "test:native": "node --test test/native/native-runtime.test.mjs",
@@ -32,6 +88,9 @@
     "react-native": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=20"
   },
   "codegenConfig": {
     "name": "RnxExtendedSpec",

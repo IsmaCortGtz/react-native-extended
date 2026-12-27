@@ -5,6 +5,9 @@
     "node_modules/**",
     "dist/**",
     "pkg/**",
+    "**/wasm/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**",
     "pnpm-lock.yaml",
     "Cargo.lock",
     "**/*.md"

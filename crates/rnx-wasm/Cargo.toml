@@ -1,16 +1,23 @@
 [package]
 name = "rnx-wasm"
+description = "WebAssembly bindings exposing rnx-core ZIP/manifest validation and resumable wasmi fallback for react-native-web."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme = "../../README.md"
+keywords = ["wasm", "wasm-bindgen", "wasmi", "zip", "react-native"]
+categories = ["wasm", "web-programming"]
 
 [lib]
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 js-sys = "0.3"
-rnx-core = { path = "../rnx-core" }
+rnx-core = { version = "0.1.0", path = "../rnx-core" }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

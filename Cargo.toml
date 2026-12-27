@@ -8,6 +8,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 authors = ["react-native-extended contributors"]
+repository = "https://github.com/IsmaCortGtz/react-native-extended"
+homepage = "https://ismacortgtz.github.io/react-native-extended/"
+documentation = "https://ismacortgtz.github.io/react-native-extended/"
 
 [workspace.lints.rust]
 unsafe_code = "warn"

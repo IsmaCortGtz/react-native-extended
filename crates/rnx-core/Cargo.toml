@@ -1,9 +1,16 @@
 [package]
 name = "rnx-core"
+description = "Streaming ZIP validator, SHA-256/Ed25519 verifier, SemVer checker, and isolated wasmi runtime for react-native-extended."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme = "../../README.md"
+keywords = ["wasm", "wasmi", "zip", "react-native", "ed25519"]
+categories = ["wasm", "compression", "cryptography"]
 
 [dependencies]
 base64 = "0.22"

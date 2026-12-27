@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { satisfiesSemverRange, parseSemver } from "../../react-native-extended/src/semver.ts";
+import { parseSemver, satisfiesSemverRange } from "react-native-extended";
 import {
   type Ed25519KeyFile,
   generateEd25519KeyFile,
