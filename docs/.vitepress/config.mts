@@ -9,6 +9,20 @@ export default defineConfig({
   lastUpdated: true,
   cleanUrls: true,
   ignoreDeadLinks: [/\.schema\.json$/],
+  markdown: {
+    config(md) {
+      const defaultRender =
+        md.renderer.rules.code_inline ??
+        ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+      md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        if (token && token.content.includes("{{")) {
+          token.attrSet("v-pre", "");
+        }
+        return defaultRender(tokens, idx, options, env, self);
+      };
+    },
+  },
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/react-native-extended/icon.svg" }]],
   themeConfig: {
     logo: "/icon.svg",
