@@ -3,17 +3,17 @@
 Compact snapshot for cold-start and cross-agent/model handoffs. Update at the start and end of every session.
 
 - **Last updated**: `2026-12-27`
-- **Active plan**: `0003-native-readiness-and-dx.md` (`agent_docs/plans/0003-native-readiness-and-dx.md`) — `in_progress`
-- **Current phase**: Plan 0003 — Native readiness, prebuilt binaries pipeline, runtime safety & DX improvements
-- **Active plan progress**: `0/8 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done)
-- **In progress (`in_progress`)**: `0003/P0.1`
+- **Active plan**: `0003-native-readiness-and-dx.md` (`agent_docs/plans/0003-native-readiness-and-dx.md`) — `done`
+- **Current phase**: Ready for `v0.1.2`/`v0.2.0` release with prebuilt Android/iOS binaries
+- **Active plan progress**: `8/8 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done; Plan `0003`: `8/8` done)
+- **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Enable **GitHub Pages → Source: GitHub Actions** in repository settings and push `main` to deploy the VitePress site via `.github/workflows/docs.yml`.
-2. Create the GitHub `release` environment, bootstrap the initial manual publish for each new npm package and crate, link **OIDC Trusted Publishing** on npmjs.com and crates.io (`release.yml`, environment `release`), and test `.github/workflows/release.yml` with `dry_run: true` before pushing tag `v0.1.0`.
-3. Optional: run real device/emulator QA with `examples/rn-app/` after adding Android Rust targets and building `RnxFfi.xcframework` on macOS/CI.
+1. Bump package/crate versions (`0.1.2` or `0.2.0`) in a dedicated release commit and push the annotated tag to trigger `.github/workflows/release.yml` (which now builds Android `librnx_ffi.a` with 16 KB page size and iOS `RnxFfi.xcframework`, bundles them into the npm tarball, and runs `check-publish.mjs --require-native`).
+2. Verify end-to-end on real Android/iOS devices/emulators in CartoRidge (`pnpm android` + `pnpm ios`) with `fixtures/sample-realm/dist/sample-realm.zip`.
+3. Enable **GitHub Pages → Source: GitHub Actions** if not yet enabled to deploy VitePress docs via `.github/workflows/docs.yml`.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

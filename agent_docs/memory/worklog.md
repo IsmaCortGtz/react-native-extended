@@ -4,6 +4,19 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Completed Plan 0003 (native readiness, prebuilt binaries pipeline, safety, dual ESM/CJS)
+- **Summary**:
+  - `0003/P0.1` (`c72c27c`): registered Plan 0003 in `agent_docs/`.
+  - `0003/P0.2` (`5800d7e`): added `validate_and_extract_bytes_sync` / `rnx_validate_and_extract_bytes_async`, `commit_staged` / `rnx_storage_commit_staged`, and `cleanup_staged` / `rnx_storage_cleanup_staged` with staging path guards in `crates/rnx-ffi`, synced both `rnx_ffi.h` headers, and added unit tests.
+  - `0003/P0.3` (`945bb12`): wired new staging methods into `RnxExtendedBridge` and `bridge_test.cpp`; refactored `RnxExtendedTurboModule` to use `std::shared_ptr<RnxExtendedBridge>` and `std::shared_ptr<DispatchersState>`/`std::weak_ptr` (removing all `[&mod]` worker captures and unused `makePromise`) plus dynamic `resolvedSandboxRoot()`; updated `codegen/NativeRnxExtended.ts`; added Android `RnxExtendedInitProvider` auto-init registered in `AndroidManifest.xml`; added 16 KB page size linker flag in `CMakeLists.txt`; parameterized CMake version and removed hardcoded `fbjni:0.6.0` in `android/build.gradle`.
+  - `0003/P0.4` (`b76baed`): added `HostCallContext`, updated `getNativeRnxModule()` to probe `globalThis.__turboModuleProxy` first with `TurboModuleRegistry.get` fallback, exposed `readonly appVersion`/`libraryVersion` and callback-wired staging helpers on `NativeExtensionRuntime`, fixed all 4 bugs in `createNativeRuntimeAdapter`, passed `HostCallContext` on native and Web, and added async `onBeforeCommit` in `ExtensionManager`.
+  - `0003/P0.5` (`0dacf0a`): replaced `export * as native/web`, converted relative `.ts` imports to `.js` across 28 files, configured dual ESM (`dist/esm`) + CJS (`dist/cjs`) build with clean `.d.ts` files, added `wasm/package.json` marker via `scripts/build-wasm.mjs`, converted `react-native.config.js` to CommonJS, and updated test imports.
+  - `0003/P0.6` (`2d7d5a3`): added tests for `getNativeRnxModule()`, `HostCallContext` (native & Web), `createNativeRuntimeAdapter` + `ExtensionManager` staging/promotion/cleanup/bytes, `onBeforeCommit`, and CJS `require()`.
+  - `0003/P0.7` (`7b6b474`): added `[profile.release]` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = "symbols"`) in `Cargo.toml`, 16 KB page size `RUSTFLAGS` in `scripts/build-android.mjs`, `build-android` & `build-ios` CI jobs + `--require-native` in `.github/workflows/release.yml`, and dual-package/hygiene assertions in `scripts/check-publish.mjs`.
+  - Polish (`7f724df`, plus warning cleanup commit): applied `oxfmt`, passed `--config profile.release.strip="none"` to `rnx-wasm` in `scripts/build-wasm.mjs` (eliminating `wasm-bindgen` warning while keeping native `strip = "symbols"`), and allowed `__turboModuleProxy` in `.oxlintrc.json`.
+- **Verification**: full suite passed (`pnpm format`, `pnpm rust:fmt`, `pnpm wasm:build`, `pnpm check` with 0 `oxlint` warnings and 0 `clippy` warnings, `pnpm test`, `pnpm test:ffi`, `pnpm wasm:smoke`, `pnpm test:web`, `pnpm pack:check`).
+- **Next step**: Bump version in a separate release commit and push tag to trigger the new prebuilt binary release pipeline, then verify end-to-end on CartoRidge.
+
 ## 2026-12-27 — Bumped version to `v0.1.1` for OIDC Trusted Publishing release
 - **Summary**: Since `0.1.0` was already manually bootstrapped on both npm and crates.io, bumped workspace crates (`Cargo.toml`, `rnx-ffi`, `rnx-wasm`) and npm packages (`react-native-extended`, `@react-native-extended/cli`) to `0.1.1`, updated `LIBRARY_VERSION` / `CLI_VERSION` / `README.md` badge, and made `scripts/smoke-wasm.mjs` read the expected version dynamically from `packages/react-native-extended/package.json`. Pushed `main` and annotated tag `v0.1.1` to trigger `.github/workflows/release.yml` via OIDC Trusted Publishing.
 
