@@ -62,10 +62,7 @@ impl ResourceLimiter for RnxResourceLimiter {
             self.memory_limit_exceeded = true;
             return Err(LimiterError::ResourceLimiterDeniedAllocation);
         }
-        if maximum.is_some_and(|max| desired > max) {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(maximum.is_none_or(|max| desired <= max))
     }
 
     fn table_growing(
@@ -78,10 +75,7 @@ impl ResourceLimiter for RnxResourceLimiter {
             self.table_limit_exceeded = true;
             return Err(LimiterError::ResourceLimiterDeniedAllocation);
         }
-        if maximum.is_some_and(|max| desired > max) {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(maximum.is_none_or(|max| desired <= max))
     }
 
     fn instances(&self) -> usize {
