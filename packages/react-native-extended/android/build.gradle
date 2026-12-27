@@ -62,7 +62,7 @@ android {
   externalNativeBuild {
     cmake {
       path "src/main/jni/CMakeLists.txt"
-      version "3.22.1"
+      version getExtOrDefault("cmakeVersion", "3.22.1")
     }
   }
 }
@@ -74,5 +74,5 @@ repositories {
 
 dependencies {
   implementation "com.facebook.react:react-android"
-  implementation "com.facebook.fbjni:fbjni:0.6.0"
+  // fbjni is supplied transitively by com.facebook.react:react-android via Prefab (RN 0.76-0.89+).
 }

@@ -273,6 +273,56 @@ void RnxExtendedBridge::validateAndExtractFileAsync(
       raw);
 }
 
+void RnxExtendedBridge::validateAndExtractBytesAsync(
+    const std::string& operationId,
+    const std::vector<uint8_t>& zipBytes,
+    const std::string& stagingRoot,
+    const std::string& destDir,
+    const std::string& optionsJson,
+    ValidationEventHandler onEvent,
+    JsonCompletionHandler onComplete) {
+  RnxAbortHandle* abortHandle = state_->registerAbort(operationId);
+  auto ctx = std::make_unique<ValidateAsyncContext>();
+  ctx->state = state_;
+  ctx->operationId = operationId;
+  ctx->abortHandle = abortHandle;
+  ctx->onEvent = std::move(onEvent);
+  ctx->onComplete = std::move(onComplete);
+
+  ValidateAsyncContext* raw = ctx.release();
+  rnx_validate_and_extract_bytes_async(
+      zipBytes.empty() ? nullptr : zipBytes.data(),
+      zipBytes.size(),
+      stagingRoot.c_str(),
+      destDir.c_str(),
+      optionsJson.c_str(),
+      abortHandle,
+      &ValidateAsyncContext::eventTrampoline,
+      &ValidateAsyncContext::completeTrampoline,
+      raw);
+}
+
+JsonOutcome RnxExtendedBridge::storageCommitStaged(
+    const std::string& sandboxRoot,
+    const std::string& stagedDir,
+    const std::string& summaryJson,
+    const std::string& source) {
+  return consumeJsonResult(rnx_storage_commit_staged(
+      sandboxRoot.c_str(),
+      state_->runtime,
+      stagedDir.c_str(),
+      summaryJson.c_str(),
+      source.empty() ? nullptr : source.c_str()));
+}
+
+JsonOutcome RnxExtendedBridge::storageCleanupStaged(
+    const std::string& sandboxRoot,
+    const std::string& stagedDir) {
+  return consumeJsonResult(rnx_storage_cleanup_staged(
+      sandboxRoot.c_str(),
+      stagedDir.c_str()));
+}
+
 void RnxExtendedBridge::invokeBytesAsync(
     const std::string& operationId,
     const std::string& keyJson,

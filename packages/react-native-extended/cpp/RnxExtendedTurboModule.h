@@ -3,6 +3,7 @@
 #include "RnxExtendedBridge.h"
 
 #include <memory>
+#include <mutex>
 #include <string>
 
 #if defined(RNX_REACT_NATIVE_JSI) || \
@@ -38,14 +39,21 @@ class RnxExtendedTurboModule : public facebook::react::TurboModule {
       std::shared_ptr<facebook::react::CallInvoker> jsInvoker,
       std::string sandboxRoot = getDefaultSandboxRoot());
 
-  ~RnxExtendedTurboModule() override = default;
+  ~RnxExtendedTurboModule() override;
 
  private:
-  RnxExtendedBridge bridge_;
+  struct DispatchersState {
+    std::mutex mutex;
+    std::shared_ptr<facebook::jsi::Function> hostCallDispatcher;
+    std::shared_ptr<facebook::jsi::Function> validationEventDispatcher;
+    bool disposed = false;
+  };
+
+  std::shared_ptr<RnxExtendedBridge> bridge_;
   std::string sandboxRoot_;
-  std::shared_ptr<facebook::jsi::Function> hostCallDispatcher_;
-  std::shared_ptr<facebook::jsi::Function> validationEventDispatcher_;
-  std::mutex dispatchersMutex_;
+  std::shared_ptr<DispatchersState> dispatchers_;
+
+  std::string resolvedSandboxRoot() const;
 
   static facebook::jsi::ArrayBuffer makeArrayBuffer(
       facebook::jsi::Runtime& rt,
@@ -53,11 +61,6 @@ class RnxExtendedTurboModule : public facebook::react::TurboModule {
   static std::vector<uint8_t> readArrayBuffer(
       facebook::jsi::Runtime& rt,
       const facebook::jsi::Value& value);
-  static facebook::jsi::Value makePromise(
-      facebook::jsi::Runtime& rt,
-      std::function<void(
-          std::function<void(facebook::jsi::Runtime&)> resolveWith,
-          std::function<void(facebook::jsi::Runtime&)> rejectWith)> executor);
 };
 
 #endif // RNX_HAS_RN_TURBOMODULE

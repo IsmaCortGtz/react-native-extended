@@ -86,6 +86,28 @@ class RnxExtendedBridge {
       ValidationEventHandler onEvent,
       JsonCompletionHandler onComplete);
 
+  /** Validates, verifies, and atomically extracts an in-memory `.zip` buffer on a worker thread. */
+  void validateAndExtractBytesAsync(
+      const std::string& operationId,
+      const std::vector<uint8_t>& zipBytes,
+      const std::string& stagingRoot,
+      const std::string& destDir,
+      const std::string& optionsJson,
+      ValidationEventHandler onEvent,
+      JsonCompletionHandler onComplete);
+
+  /** Promotes a previously staged directory into an active extension slot in `sandboxRoot`. */
+  JsonOutcome storageCommitStaged(
+      const std::string& sandboxRoot,
+      const std::string& stagedDir,
+      const std::string& summaryJson,
+      const std::string& source);
+
+  /** Deletes a staged directory strictly inside `<sandboxRoot>/staging`. Idempotent. */
+  JsonOutcome storageCleanupStaged(
+      const std::string& sandboxRoot,
+      const std::string& stagedDir);
+
   /** Executes a WASM function on a dedicated Rust worker thread. */
   void invokeBytesAsync(
       const std::string& operationId,

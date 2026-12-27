@@ -380,6 +380,71 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 7. Two-phase byte staging: validateAndExtractBytesAsync -> cleanup -> re-stage -> commit.
+  {
+    const auto zipBytes = readFile(corpus + "/valid_unsigned.zip");
+    if (zipBytes.empty()) {
+      return fail("missing valid_unsigned.zip");
+    }
+    const std::string sandbox = corpus + "/cpp-staged-sandbox";
+    const std::string stagingRoot = sandbox + "/staging";
+    const std::string dropDir = stagingRoot + "/stage-drop";
+    const std::string commitDir = stagingRoot + "/stage-commit";
+
+    std::atomic<bool> done{false};
+    rnx::JsonOutcome stageOut;
+    bridge.validateAndExtractBytesAsync(
+        "stage-bytes-drop",
+        zipBytes,
+        stagingRoot,
+        dropDir,
+        R"({"appVersion":"1.0.0"})",
+        nullptr,
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            stageOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || !stageOut.ok) {
+      return fail("validateAndExtractBytesAsync (drop) failed: " + stageOut.json);
+    }
+    auto cleanRes = bridge.storageCleanupStaged(sandbox, dropDir);
+    if (!cleanRes.ok) {
+      return fail("storageCleanupStaged failed: " + cleanRes.json);
+    }
+
+    done.store(false);
+    stageOut = {};
+    bridge.validateAndExtractBytesAsync(
+        "stage-bytes-commit",
+        zipBytes,
+        stagingRoot,
+        commitDir,
+        R"({"appVersion":"1.0.0"})",
+        nullptr,
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            stageOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || !stageOut.ok) {
+      return fail("validateAndExtractBytesAsync (commit) failed: " + stageOut.json);
+    }
+    auto commitRes =
+        bridge.storageCommitStaged(sandbox, commitDir, stageOut.json, "bytes://cpp-test");
+    if (!commitRes.ok || commitRes.json.find("com.example.demo") == std::string::npos) {
+      return fail("storageCommitStaged failed: " + commitRes.json);
+    }
+    auto getCommitted = bridge.storageGet(sandbox, "com.example.demo");
+    if (!getCommitted.ok || getCommitted.json.find("com.example.demo") == std::string::npos) {
+      return fail("storageGet after commitStaged failed: " + getCommitted.json);
+    }
+  }
+
   std::cout << "bridge_test PASS\n";
   return 0;
 }

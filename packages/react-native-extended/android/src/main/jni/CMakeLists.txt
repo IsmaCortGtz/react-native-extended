@@ -38,3 +38,5 @@ target_link_libraries(rnx_extended_cxxmodule
   fbjni::fbjni
   log
 )
+
+target_link_options(rnx_extended_cxxmodule PRIVATE "-Wl,-z,max-page-size=16384")

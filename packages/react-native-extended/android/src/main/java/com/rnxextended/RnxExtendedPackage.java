@@ -1,5 +1,6 @@
 package com.rnxextended;
 
+import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.facebook.react.BaseReactPackage;
@@ -20,7 +21,10 @@ public class RnxExtendedPackage extends BaseReactPackage {
 
   private static native void nativeSetDefaultSandboxRoot(@NonNull String path);
 
-  public static void initializeSandbox(@NonNull ReactApplicationContext context) {
+  public static synchronized void initializeSandbox(@Nullable Context context) {
+    if (context == null) {
+      return;
+    }
     File sandbox = new File(context.getFilesDir(), "react-native-extended");
     if (!sandbox.exists()) {
       //noinspection ResultOfMethodCallIgnored

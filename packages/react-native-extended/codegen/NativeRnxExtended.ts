@@ -26,6 +26,20 @@ export interface Spec extends TurboModule {
     destDir: string,
     optionsJson: string,
   ): Promise<string>;
+  validateAndExtractBytes(
+    operationId: string,
+    zipBytes: ArrayBuffer,
+    stagingRoot: string,
+    destDir: string,
+    optionsJson: string,
+  ): Promise<string>;
+  storageCommitStaged(
+    sandboxRoot: string,
+    stagedDir: string,
+    summaryJson: string,
+    source: string,
+  ): string;
+  storageCleanupStaged(sandboxRoot: string, stagedDir: string): void;
   invokeBytes(
     operationId: string,
     keyJson: string,

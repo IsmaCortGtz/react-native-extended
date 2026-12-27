@@ -90,67 +90,51 @@ std::vector<uint8_t> RnxExtendedTurboModule::readArrayBuffer(
   return std::vector<uint8_t>(ptr, ptr + len);
 }
 
-Value RnxExtendedTurboModule::makePromise(
-    Runtime& rt,
-    std::function<void(
-        std::function<void(Runtime&)> resolveWith,
-        std::function<void(Runtime&)> rejectWith)> executor) {
-  auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
-  return promiseCtor.callAsConstructor(
-      rt,
-      Function::createFromHostFunction(
-          rt,
-          facebook::jsi::PropNameID::forAscii(rt, "executor"),
-          2,
-          [executor = std::move(executor)](
-              Runtime& innerRt,
-              const Value&,
-              const Value* args,
-              size_t count) -> Value {
-            auto resolve = std::make_shared<Function>(args[0].asObject(innerRt).asFunction(innerRt));
-            auto reject = std::make_shared<Function>(args[1].asObject(innerRt).asFunction(innerRt));
-            (void)count;
-            executor(
-                [resolve](Runtime& r) {
-                  // Replaced by specific overloads at call sites below.
-                  resolve->call(r, Value::undefined());
-                },
-                [reject](Runtime& r) {
-                  reject->call(r, String::createFromUtf8(r, "rejected"));
-                });
-            return Value::undefined();
-          }));
+std::string RnxExtendedTurboModule::resolvedSandboxRoot() const {
+  return sandboxRoot_.empty() ? getDefaultSandboxRoot() : sandboxRoot_;
+}
+
+RnxExtendedTurboModule::~RnxExtendedTurboModule() {
+  if (!dispatchers_) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(dispatchers_->mutex);
+  dispatchers_->disposed = true;
+  dispatchers_->hostCallDispatcher.reset();
+  dispatchers_->validationEventDispatcher.reset();
 }
 
 RnxExtendedTurboModule::RnxExtendedTurboModule(
     std::shared_ptr<CallInvoker> jsInvoker,
     std::string sandboxRoot)
     : TurboModule(kModuleName, std::move(jsInvoker)),
-      sandboxRoot_(std::move(sandboxRoot)) {
+      bridge_(std::make_shared<RnxExtendedBridge>()),
+      sandboxRoot_(std::move(sandboxRoot)),
+      dispatchers_(std::make_shared<DispatchersState>()) {
   methodMap_["getCoreVersion"] = MethodMetadata{
       0,
       [](Runtime& rt, TurboModule& self, const Value*, size_t) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
-        return String::createFromUtf8(rt, mod.bridge_.coreVersion());
+        return String::createFromUtf8(rt, mod.bridge_->coreVersion());
       }};
 
   methodMap_["getDefaultSandboxRoot"] = MethodMetadata{
       0,
       [](Runtime& rt, TurboModule& self, const Value*, size_t) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
-        return String::createFromUtf8(rt, mod.sandboxRoot_);
+        return String::createFromUtf8(rt, mod.resolvedSandboxRoot());
       }};
 
   methodMap_["setHostCallDispatcher"] = MethodMetadata{
       1,
       [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
-        std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
+        std::lock_guard<std::mutex> lock(mod.dispatchers_->mutex);
         if (count >= 1 && args[0].isObject() && args[0].asObject(rt).isFunction(rt)) {
-          mod.hostCallDispatcher_ =
+          mod.dispatchers_->hostCallDispatcher =
               std::make_shared<Function>(args[0].asObject(rt).asFunction(rt));
         } else {
-          mod.hostCallDispatcher_.reset();
+          mod.dispatchers_->hostCallDispatcher.reset();
         }
         return Value::undefined();
       }};
@@ -159,12 +143,12 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
       1,
       [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
-        std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
+        std::lock_guard<std::mutex> lock(mod.dispatchers_->mutex);
         if (count >= 1 && args[0].isObject() && args[0].asObject(rt).isFunction(rt)) {
-          mod.validationEventDispatcher_ =
+          mod.dispatchers_->validationEventDispatcher =
               std::make_shared<Function>(args[0].asObject(rt).asFunction(rt));
         } else {
-          mod.validationEventDispatcher_.reset();
+          mod.dispatchers_->validationEventDispatcher.reset();
         }
         return Value::undefined();
       }};
@@ -176,7 +160,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 1 || !args[0].isString()) {
           throw facebook::jsi::JSError(rt, "registerHostFunction expects specJson string");
         }
-        auto res = mod.bridge_.registerHostFunction(args[0].asString(rt).utf8(rt));
+        auto res = mod.bridge_->registerHostFunction(args[0].asString(rt).utf8(rt));
         if (!res.ok) {
           throw facebook::jsi::JSError(rt, res.json);
         }
@@ -188,7 +172,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
       [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
         if (count >= 1 && args[0].isString()) {
-          mod.bridge_.invalidateExtension(args[0].asString(rt).utf8(rt));
+          mod.bridge_->invalidateExtension(args[0].asString(rt).utf8(rt));
         }
         return Value::undefined();
       }};
@@ -200,7 +184,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 1 || !args[0].isString()) {
           return Value(false);
         }
-        return Value(mod.bridge_.abortOperation(args[0].asString(rt).utf8(rt)));
+        return Value(mod.bridge_->abortOperation(args[0].asString(rt).utf8(rt)));
       }};
 
   methodMap_["resolveHostCall"] = MethodMetadata{
@@ -213,7 +197,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         const auto callId = static_cast<uint64_t>(args[0].asNumber());
         const Codec codec = parseCodecValue(args[1].asNumber());
         const auto payload = readArrayBuffer(rt, args[2]);
-        return Value(mod.bridge_.resolveHostCall(callId, codec, payload));
+        return Value(mod.bridge_->resolveHostCall(callId, codec, payload));
       }};
 
   methodMap_["rejectHostCall"] = MethodMetadata{
@@ -224,7 +208,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
           return Value(false);
         }
         const auto callId = static_cast<uint64_t>(args[0].asNumber());
-        return Value(mod.bridge_.rejectHostCall(callId, args[1].asString(rt).utf8(rt)));
+        return Value(mod.bridge_->rejectHostCall(callId, args[1].asString(rt).utf8(rt)));
       }};
 
   methodMap_["validateAndExtractFile"] = MethodMetadata{
@@ -239,6 +223,8 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         const std::string staging = args[2].asString(rt).utf8(rt);
         const std::string dest = args[3].asString(rt).utf8(rt);
         const std::string opts = args[4].asString(rt).utf8(rt);
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
         auto invoker = mod.jsInvoker_;
 
         auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
@@ -248,7 +234,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                 rt,
                 facebook::jsi::PropNameID::forAscii(rt, "validateExecutor"),
                 2,
-                [&mod, invoker, opId, zipPath, staging, dest, opts](
+                [bridge, dispatchers, invoker, opId, zipPath, staging, dest, opts](
                     Runtime& innerRt,
                     const Value&,
                     const Value* pArgs,
@@ -257,42 +243,202 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                       std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
                   auto reject =
                       std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
-                  mod.bridge_.validateAndExtractFileAsync(
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  bridge->validateAndExtractFileAsync(
                       opId,
                       zipPath,
                       staging,
                       dest,
                       opts,
-                      [&mod, invoker, opId](const std::string& eventJson) {
+                      [weakDispatchers, invoker, opId](const std::string& eventJson) {
+                        auto d = weakDispatchers.lock();
+                        if (!d || !invoker) {
+                          return true;
+                        }
                         std::shared_ptr<Function> cb;
                         {
-                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
-                          cb = mod.validationEventDispatcher_;
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          if (d->disposed) {
+                            return true;
+                          }
+                          cb = d->validationEventDispatcher;
                         }
-                        if (cb && invoker) {
-                          invoker->invokeAsync([cb, opId, eventJson](Runtime& jsRt) {
-                            cb->call(
-                                jsRt,
-                                String::createFromUtf8(jsRt, opId),
-                                String::createFromUtf8(jsRt, eventJson));
-                          });
+                        if (cb) {
+                          invoker->invokeAsync(
+                              [weakDispatchers, cb, opId, eventJson](Runtime& jsRt) {
+                                auto state = weakDispatchers.lock();
+                                if (!state) {
+                                  return;
+                                }
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                                cb->call(
+                                    jsRt,
+                                    String::createFromUtf8(jsRt, opId),
+                                    String::createFromUtf8(jsRt, eventJson));
+                              });
                         }
                         return true;
                       },
-                      [invoker, resolve, reject](JsonOutcome out) {
+                      [weakDispatchers, invoker, resolve, reject](JsonOutcome out) {
                         if (!invoker) {
                           return;
                         }
-                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
-                          if (out.ok) {
-                            resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
-                          } else {
-                            reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
-                          }
-                        });
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              }
+                            });
                       });
                   return Value::undefined();
                 }));
+      }};
+
+  methodMap_["validateAndExtractBytes"] = MethodMetadata{
+      5,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 5) {
+          throw facebook::jsi::JSError(rt, "validateAndExtractBytes expects 5 arguments");
+        }
+        const std::string opId = args[0].asString(rt).utf8(rt);
+        const auto zipBytes = readArrayBuffer(rt, args[1]);
+        const std::string staging = args[2].asString(rt).utf8(rt);
+        const std::string dest = args[3].asString(rt).utf8(rt);
+        const std::string opts = args[4].asString(rt).utf8(rt);
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
+        auto invoker = mod.jsInvoker_;
+
+        auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
+        return promiseCtor.callAsConstructor(
+            rt,
+            Function::createFromHostFunction(
+                rt,
+                facebook::jsi::PropNameID::forAscii(rt, "validateBytesExecutor"),
+                2,
+                [bridge, dispatchers, invoker, opId, zipBytes, staging, dest, opts](
+                    Runtime& innerRt,
+                    const Value&,
+                    const Value* pArgs,
+                    size_t) -> Value {
+                  auto resolve =
+                      std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
+                  auto reject =
+                      std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  bridge->validateAndExtractBytesAsync(
+                      opId,
+                      zipBytes,
+                      staging,
+                      dest,
+                      opts,
+                      [weakDispatchers, invoker, opId](const std::string& eventJson) {
+                        auto d = weakDispatchers.lock();
+                        if (!d || !invoker) {
+                          return true;
+                        }
+                        std::shared_ptr<Function> cb;
+                        {
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          if (d->disposed) {
+                            return true;
+                          }
+                          cb = d->validationEventDispatcher;
+                        }
+                        if (cb) {
+                          invoker->invokeAsync(
+                              [weakDispatchers, cb, opId, eventJson](Runtime& jsRt) {
+                                auto state = weakDispatchers.lock();
+                                if (!state) {
+                                  return;
+                                }
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                                cb->call(
+                                    jsRt,
+                                    String::createFromUtf8(jsRt, opId),
+                                    String::createFromUtf8(jsRt, eventJson));
+                              });
+                        }
+                        return true;
+                      },
+                      [weakDispatchers, invoker, resolve, reject](JsonOutcome out) {
+                        if (!invoker) {
+                          return;
+                        }
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              }
+                            });
+                      });
+                  return Value::undefined();
+                }));
+      }};
+
+  methodMap_["storageCommitStaged"] = MethodMetadata{
+      4,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 4) {
+          throw facebook::jsi::JSError(rt, "storageCommitStaged expects 4 arguments");
+        }
+        auto res = mod.bridge_->storageCommitStaged(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt),
+            args[2].asString(rt).utf8(rt),
+            args[3].isString() ? args[3].asString(rt).utf8(rt) : "");
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return String::createFromUtf8(rt, res.json);
+      }};
+
+  methodMap_["storageCleanupStaged"] = MethodMetadata{
+      2,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 2) {
+          throw facebook::jsi::JSError(rt, "storageCleanupStaged expects 2 arguments");
+        }
+        auto res = mod.bridge_->storageCleanupStaged(
+            args[0].asString(rt).utf8(rt),
+            args[1].asString(rt).utf8(rt));
+        if (!res.ok) {
+          throw facebook::jsi::JSError(rt, res.json);
+        }
+        return Value::undefined();
       }};
 
   methodMap_["invokeBytes"] = MethodMetadata{
@@ -307,6 +453,8 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         const auto wasmBytes = readArrayBuffer(rt, args[2]);
         const std::string reqJson = args[3].asString(rt).utf8(rt);
         const auto payload = readArrayBuffer(rt, args[4]);
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
         auto invoker = mod.jsInvoker_;
 
         auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
@@ -316,7 +464,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                 rt,
                 facebook::jsi::PropNameID::forAscii(rt, "invokeExecutor"),
                 2,
-                [&mod, invoker, opId, keyJson, wasmBytes, reqJson, payload](
+                [bridge, dispatchers, invoker, opId, keyJson, wasmBytes, reqJson, payload](
                     Runtime& innerRt,
                     const Value&,
                     const Value* pArgs,
@@ -325,30 +473,47 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                       std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
                   auto reject =
                       std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
-                  mod.bridge_.invokeBytesAsync(
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  std::weak_ptr<RnxExtendedBridge> weakBridge = bridge;
+                  bridge->invokeBytesAsync(
                       opId,
                       keyJson,
                       wasmBytes,
                       reqJson,
                       payload,
-                      [&mod, invoker](
+                      [weakDispatchers, weakBridge, invoker](
                           uint64_t callId,
                           const std::string& metaJson,
                           std::vector<uint8_t> callPayload) {
+                        auto d = weakDispatchers.lock();
                         std::shared_ptr<Function> cb;
-                        {
-                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
-                          cb = mod.hostCallDispatcher_;
+                        bool disposed = true;
+                        if (d) {
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          disposed = d->disposed;
+                          if (!disposed) {
+                            cb = d->hostCallDispatcher;
+                          }
                         }
-                        if (!cb || !invoker) {
-                          mod.bridge_.rejectHostCall(
-                              callId,
-                              R"({"code":"HOST_FUNCTION_ERROR","message":"No JS host call dispatcher registered"})");
+                        if (!d || disposed || !cb || !invoker) {
+                          if (auto b = weakBridge.lock()) {
+                            b->rejectHostCall(
+                                callId,
+                                R"({"code":"HOST_FUNCTION_ERROR","message":"No JS host call dispatcher registered"})");
+                          }
                           return;
                         }
                         invoker->invokeAsync(
-                            [cb, callId, metaJson, callPayload = std::move(callPayload)](
-                                Runtime& jsRt) {
+                            [weakDispatchers, cb, callId, metaJson,
+                             callPayload = std::move(callPayload)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              std::lock_guard<std::mutex> lock(state->mutex);
+                              if (state->disposed) {
+                                return;
+                              }
                               cb->call(
                                   jsRt,
                                   Value(static_cast<double>(callId)),
@@ -356,30 +521,41 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                                   makeArrayBuffer(jsRt, callPayload));
                             });
                       },
-                      [invoker, resolve, reject](InvokeOutcome out) {
+                      [weakDispatchers, invoker, resolve, reject](InvokeOutcome out) {
                         if (!invoker) {
                           return;
                         }
-                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
-                          if (out.ok) {
-                            Object resultObj(jsRt);
-                            resultObj.setProperty(
-                                jsRt,
-                                "codec",
-                                Value(static_cast<double>(static_cast<uint8_t>(out.codec))));
-                            resultObj.setProperty(
-                                jsRt,
-                                "payload",
-                                makeArrayBuffer(jsRt, out.payload));
-                            resultObj.setProperty(
-                                jsRt,
-                                "metaJson",
-                                String::createFromUtf8(jsRt, out.metaJson));
-                            resolve->call(jsRt, resultObj);
-                          } else {
-                            reject->call(jsRt, String::createFromUtf8(jsRt, out.errorJson));
-                          }
-                        });
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                Object resultObj(jsRt);
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "codec",
+                                    Value(static_cast<double>(static_cast<uint8_t>(out.codec))));
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "payload",
+                                    makeArrayBuffer(jsRt, out.payload));
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "metaJson",
+                                    String::createFromUtf8(jsRt, out.metaJson));
+                                resolve->call(jsRt, resultObj);
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.errorJson));
+                              }
+                            });
                       });
                   return Value::undefined();
                 }));
@@ -397,6 +573,8 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         const std::string zipPath = args[2].asString(rt).utf8(rt);
         const std::string opts = args[3].asString(rt).utf8(rt);
         const std::string source = args[4].isString() ? args[4].asString(rt).utf8(rt) : "";
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
         auto invoker = mod.jsInvoker_;
 
         auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
@@ -406,7 +584,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                 rt,
                 facebook::jsi::PropNameID::forAscii(rt, "installExecutor"),
                 2,
-                [&mod, invoker, opId, sandbox, zipPath, opts, source](
+                [bridge, dispatchers, invoker, opId, sandbox, zipPath, opts, source](
                     Runtime& innerRt,
                     const Value&,
                     const Value* pArgs,
@@ -415,39 +593,67 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                       std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
                   auto reject =
                       std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
-                  mod.bridge_.storageInstallFromFileAsync(
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  bridge->storageInstallFromFileAsync(
                       opId,
                       sandbox,
                       zipPath,
                       opts,
                       source,
-                      [&mod, invoker, opId](const std::string& eventJson) {
+                      [weakDispatchers, invoker, opId](const std::string& eventJson) {
+                        auto d = weakDispatchers.lock();
+                        if (!d || !invoker) {
+                          return true;
+                        }
                         std::shared_ptr<Function> cb;
                         {
-                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
-                          cb = mod.validationEventDispatcher_;
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          if (d->disposed) {
+                            return true;
+                          }
+                          cb = d->validationEventDispatcher;
                         }
-                        if (cb && invoker) {
-                          invoker->invokeAsync([cb, opId, eventJson](Runtime& jsRt) {
-                            cb->call(
-                                jsRt,
-                                String::createFromUtf8(jsRt, opId),
-                                String::createFromUtf8(jsRt, eventJson));
-                          });
+                        if (cb) {
+                          invoker->invokeAsync(
+                              [weakDispatchers, cb, opId, eventJson](Runtime& jsRt) {
+                                auto state = weakDispatchers.lock();
+                                if (!state) {
+                                  return;
+                                }
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                                cb->call(
+                                    jsRt,
+                                    String::createFromUtf8(jsRt, opId),
+                                    String::createFromUtf8(jsRt, eventJson));
+                              });
                         }
                         return true;
                       },
-                      [invoker, resolve, reject](JsonOutcome out) {
+                      [weakDispatchers, invoker, resolve, reject](JsonOutcome out) {
                         if (!invoker) {
                           return;
                         }
-                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
-                          if (out.ok) {
-                            resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
-                          } else {
-                            reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
-                          }
-                        });
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              }
+                            });
                       });
                   return Value::undefined();
                 }));
@@ -457,8 +663,9 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
       1,
       [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
         auto& mod = static_cast<RnxExtendedTurboModule&>(self);
-        const std::string sandbox = count >= 1 ? args[0].asString(rt).utf8(rt) : mod.sandboxRoot_;
-        auto res = mod.bridge_.storageList(sandbox);
+        const std::string sandbox =
+            count >= 1 ? args[0].asString(rt).utf8(rt) : mod.resolvedSandboxRoot();
+        auto res = mod.bridge_->storageList(sandbox);
         if (!res.ok) {
           throw facebook::jsi::JSError(rt, res.json);
         }
@@ -472,7 +679,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 2) {
           throw facebook::jsi::JSError(rt, "storageGet expects 2 arguments");
         }
-        auto res = mod.bridge_.storageGet(
+        auto res = mod.bridge_->storageGet(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt));
         if (!res.ok) {
@@ -488,7 +695,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 3) {
           throw facebook::jsi::JSError(rt, "storageSetEnabled expects 3 arguments");
         }
-        auto res = mod.bridge_.storageSetEnabled(
+        auto res = mod.bridge_->storageSetEnabled(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt),
             args[2].asBool());
@@ -505,7 +712,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 3) {
           throw facebook::jsi::JSError(rt, "storageVerifyExtension expects 3 arguments");
         }
-        auto res = mod.bridge_.storageVerifyExtension(
+        auto res = mod.bridge_->storageVerifyExtension(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt),
             args[2].asString(rt).utf8(rt));
@@ -522,7 +729,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 4) {
           throw facebook::jsi::JSError(rt, "storageGetAssetUri expects 4 arguments");
         }
-        auto res = mod.bridge_.storageGetAssetUri(
+        auto res = mod.bridge_->storageGetAssetUri(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt),
             args[2].asString(rt).utf8(rt),
@@ -540,7 +747,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 5) {
           throw facebook::jsi::JSError(rt, "storageReadFile expects 5 arguments");
         }
-        auto res = mod.bridge_.storageReadFile(
+        auto res = mod.bridge_->storageReadFile(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt),
             args[2].asString(rt).utf8(rt),
@@ -559,7 +766,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         if (count < 2) {
           throw facebook::jsi::JSError(rt, "storageUninstall expects 2 arguments");
         }
-        auto res = mod.bridge_.storageUninstall(
+        auto res = mod.bridge_->storageUninstall(
             args[0].asString(rt).utf8(rt),
             args[1].asString(rt).utf8(rt));
         if (!res.ok) {
@@ -581,6 +788,8 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         const std::string fnName = args[3].asString(rt).utf8(rt);
         const std::string reqJson = args[4].asString(rt).utf8(rt);
         const auto payload = readArrayBuffer(rt, args[5]);
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
         auto invoker = mod.jsInvoker_;
 
         auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
@@ -590,7 +799,7 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                 rt,
                 facebook::jsi::PropNameID::forAscii(rt, "invokeInstalledExecutor"),
                 2,
-                [&mod, invoker, opId, sandbox, extId, fnName, reqJson, payload](
+                [bridge, dispatchers, invoker, opId, sandbox, extId, fnName, reqJson, payload](
                     Runtime& innerRt,
                     const Value&,
                     const Value* pArgs,
@@ -599,31 +808,48 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                       std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
                   auto reject =
                       std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
-                  mod.bridge_.invokeInstalledAsync(
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  std::weak_ptr<RnxExtendedBridge> weakBridge = bridge;
+                  bridge->invokeInstalledAsync(
                       opId,
                       sandbox,
                       extId,
                       fnName,
                       reqJson,
                       payload,
-                      [&mod, invoker](
+                      [weakDispatchers, weakBridge, invoker](
                           uint64_t callId,
                           const std::string& metaJson,
                           std::vector<uint8_t> callPayload) {
+                        auto d = weakDispatchers.lock();
                         std::shared_ptr<Function> cb;
-                        {
-                          std::lock_guard<std::mutex> lock(mod.dispatchersMutex_);
-                          cb = mod.hostCallDispatcher_;
+                        bool disposed = true;
+                        if (d) {
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          disposed = d->disposed;
+                          if (!disposed) {
+                            cb = d->hostCallDispatcher;
+                          }
                         }
-                        if (!cb || !invoker) {
-                          mod.bridge_.rejectHostCall(
-                              callId,
-                              R"({"code":"HOST_FUNCTION_ERROR","message":"No JS host call dispatcher registered"})");
+                        if (!d || disposed || !cb || !invoker) {
+                          if (auto b = weakBridge.lock()) {
+                            b->rejectHostCall(
+                                callId,
+                                R"({"code":"HOST_FUNCTION_ERROR","message":"No JS host call dispatcher registered"})");
+                          }
                           return;
                         }
                         invoker->invokeAsync(
-                            [cb, callId, metaJson, callPayload = std::move(callPayload)](
-                                Runtime& jsRt) {
+                            [weakDispatchers, cb, callId, metaJson,
+                             callPayload = std::move(callPayload)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              std::lock_guard<std::mutex> lock(state->mutex);
+                              if (state->disposed) {
+                                return;
+                              }
                               cb->call(
                                   jsRt,
                                   Value(static_cast<double>(callId)),
@@ -631,30 +857,41 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
                                   makeArrayBuffer(jsRt, callPayload));
                             });
                       },
-                      [invoker, resolve, reject](InvokeOutcome out) {
+                      [weakDispatchers, invoker, resolve, reject](InvokeOutcome out) {
                         if (!invoker) {
                           return;
                         }
-                        invoker->invokeAsync([resolve, reject, out = std::move(out)](Runtime& jsRt) {
-                          if (out.ok) {
-                            Object resultObj(jsRt);
-                            resultObj.setProperty(
-                                jsRt,
-                                "codec",
-                                Value(static_cast<double>(static_cast<uint8_t>(out.codec))));
-                            resultObj.setProperty(
-                                jsRt,
-                                "payload",
-                                makeArrayBuffer(jsRt, out.payload));
-                            resultObj.setProperty(
-                                jsRt,
-                                "metaJson",
-                                String::createFromUtf8(jsRt, out.metaJson));
-                            resolve->call(jsRt, resultObj);
-                          } else {
-                            reject->call(jsRt, String::createFromUtf8(jsRt, out.errorJson));
-                          }
-                        });
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                Object resultObj(jsRt);
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "codec",
+                                    Value(static_cast<double>(static_cast<uint8_t>(out.codec))));
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "payload",
+                                    makeArrayBuffer(jsRt, out.payload));
+                                resultObj.setProperty(
+                                    jsRt,
+                                    "metaJson",
+                                    String::createFromUtf8(jsRt, out.metaJson));
+                                resolve->call(jsRt, resultObj);
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.errorJson));
+                              }
+                            });
                       });
                   return Value::undefined();
                 }));
