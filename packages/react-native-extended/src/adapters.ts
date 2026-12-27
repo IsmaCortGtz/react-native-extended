@@ -1,7 +1,7 @@
-import type { RuntimeAdapter, StageOptions, StagedInstallation } from "./manager.ts";
-import type { NativeExtensionRuntime } from "./native/runtime.ts";
-import type { ValidatedPackage } from "./types.ts";
-import type { WebExtensionRuntime } from "./web/runtime.ts";
+import type { RuntimeAdapter, StageOptions, StagedInstallation } from "./manager.js";
+import type { NativeExtensionRuntime } from "./native/runtime.js";
+import type { ValidatedPackage } from "./types.js";
+import type { WebExtensionRuntime } from "./web/runtime.js";
 
 /** Wraps a `WebExtensionRuntime` with true two-phase OPFS/IndexedDB staging and rollback. */
 export function createWebRuntimeAdapter(runtime: WebExtensionRuntime): RuntimeAdapter {

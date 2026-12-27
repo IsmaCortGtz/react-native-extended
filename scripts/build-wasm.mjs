@@ -28,5 +28,9 @@ fs.mkdirSync(pkgWasmDir, { recursive: true });
 for (const file of WASM_ARTIFACTS) {
   fs.copyFileSync(resolve(outDir, file), resolve(pkgWasmDir, file));
 }
+fs.writeFileSync(
+  resolve(pkgWasmDir, "package.json"),
+  JSON.stringify({ type: "module" }, null, 2) + "\n",
+);
 
 console.log(`Built rnx-wasm package in ${outDir} and synced to ${pkgWasmDir}`);

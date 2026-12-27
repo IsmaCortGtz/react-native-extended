@@ -3,10 +3,9 @@
   "compilerOptions": {
     "noEmit": false,
     "rootDir": "src",
-    "outDir": "dist",
+    "outDir": "dist/esm",
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true,
-    "rewriteRelativeImportExtensions": true
+    "sourceMap": true
   }
 }

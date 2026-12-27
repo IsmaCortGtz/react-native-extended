@@ -6,7 +6,7 @@ import {
   type SignaturePolicy,
   type ValidationLimits,
   type VerifyOnLoad,
-} from "./types.ts";
+} from "./types.js";
 
 const KIB = 1024;
 const MIB = 1024 * 1024;

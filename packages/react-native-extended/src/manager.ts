@@ -9,21 +9,21 @@ import {
   validateRuntimeLimits,
   validateSignaturePolicy,
   validateValidationLimits,
-} from "./presets.ts";
+} from "./presets.js";
 import {
   type AvailableUpdate,
   type CatalogExtensionItem,
   type DownloadProgress,
   RepositoryClient,
   type RepositoryConfig,
-} from "./repository.ts";
+} from "./repository.js";
 import {
   ExtensionRegistry,
   type InstallPolicyOptions,
   type PermissionChangeHandler,
   type RegistryStorage,
   resolveTofuPolicy,
-} from "./registry.ts";
+} from "./registry.js";
 import {
   type Codec,
   type HostCallContext,
@@ -38,7 +38,7 @@ import {
   type ValidationCallbacks,
   type ValidationLimits,
   type VerifyOnLoad,
-} from "./types.ts";
+} from "./types.js";
 
 export interface StageOptions {
   preset?: PresetName;

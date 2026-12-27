@@ -1,7 +1,7 @@
-import { collectManifestPermissions } from "./registry.ts";
-import { compareSemver, parseSemver, satisfiesSemverRange } from "./semver.ts";
-import { sha256Hex } from "./sha256.ts";
-import { type InstalledExtensionRecord, RnxError } from "./types.ts";
+import { collectManifestPermissions } from "./registry.js";
+import { compareSemver, parseSemver, satisfiesSemverRange } from "./semver.js";
+import { sha256Hex } from "./sha256.js";
+import { type InstalledExtensionRecord, RnxError } from "./types.js";
 
 export type PlatformName = "ios" | "android" | "web";
 

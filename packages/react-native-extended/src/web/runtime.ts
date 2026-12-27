@@ -15,11 +15,11 @@ import {
   type ValidationLimits,
   effectiveFunctionPermissions,
   effectiveInputCodec,
-} from "../types.ts";
-import { decodePayload, encodePayload } from "./abi.ts";
-import { WebStorageBackend, type WebStorageBackendOptions } from "./storage/webStorage.ts";
-import { type ExecutionEngineMode } from "./worker/protocol.ts";
-import { WebWorkerPool, type WebWorkerPoolOptions } from "./worker/pool.ts";
+} from "../types.js";
+import { decodePayload, encodePayload } from "./abi.js";
+import { WebStorageBackend, type WebStorageBackendOptions } from "./storage/webStorage.js";
+import { type ExecutionEngineMode } from "./worker/protocol.js";
+import { WebWorkerPool, type WebWorkerPoolOptions } from "./worker/pool.js";
 
 interface RnxWasmValidatorModule {
   default(opts?: { module_or_path?: string | ArrayBuffer | Uint8Array }): Promise<unknown>;

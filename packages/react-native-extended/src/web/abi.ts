@@ -1,4 +1,4 @@
-import { type Codec, RnxError } from "../types.ts";
+import { type Codec, RnxError } from "../types.js";
 
 export {
   codecFromNumber,
@@ -7,7 +7,7 @@ export {
   decodePayload,
   encodeErrorPayload,
   encodePayload,
-} from "../codec.ts";
+} from "../codec.js";
 
 export const ABI_VERSION = 1;
 export const ENVELOPE_HEADER_LEN = 8;

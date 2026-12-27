@@ -1,4 +1,4 @@
-import type { Codec, HostFunctionSpec, RnxErrorWire, RuntimeLimits } from "../../types.ts";
+import type { Codec, HostFunctionSpec, RnxErrorWire, RuntimeLimits } from "../../types.js";
 
 export type ExecutionEngineMode = "native" | "native-jspi" | "wasmi-fallback";
 

@@ -1,3 +1,3 @@
-export { RnxIndexedDbRegistry } from "./idb.ts";
-export { BlobUrlRegistry, OpfsFileStore } from "./opfs.ts";
-export { WebStorageBackend, type WebStorageBackendOptions } from "./webStorage.ts";
+export { RnxIndexedDbRegistry } from "./idb.js";
+export { BlobUrlRegistry, OpfsFileStore } from "./opfs.js";
+export { WebStorageBackend, type WebStorageBackendOptions } from "./webStorage.js";

@@ -8,18 +8,18 @@ import {
   sha256Hex,
   signManifestBytes,
   verifyManifestSignatureBytes,
-} from "./crypto.ts";
+} from "./crypto.js";
 import {
   type ExtensionTemplate,
   renderAssemblyScriptTemplate,
   renderRustTemplate,
-} from "./templates.ts";
+} from "./templates.js";
 import {
   type ZipFileEntry,
   buildDeterministicZip,
   readAndValidateZip,
   validateArchivePath,
-} from "./zip.ts";
+} from "./zip.js";
 
 const SAFE_ID_RE = /^[a-z0-9]+([._-][a-z0-9]+)*$/;
 const PERMISSION_RE = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/;

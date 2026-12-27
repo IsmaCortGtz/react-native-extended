@@ -1,4 +1,4 @@
-import { codecFromNumber, codecToNumber, decodePayload, encodePayload } from "../codec.ts";
+import { codecFromNumber, codecToNumber, decodePayload, encodePayload } from "../codec.js";
 import {
   type Codec,
   type HostCallContext,
@@ -14,9 +14,9 @@ import {
   type ValidationCallbacks,
   type ValidationLimits,
   type VerifyOnLoad,
-} from "../types.ts";
-import { getNativeRnxModule, type RnxNativeModuleSpec } from "./NativeRnxExtended.ts";
-import { NativeStorageBackend } from "./storage.ts";
+} from "../types.js";
+import { getNativeRnxModule, type RnxNativeModuleSpec } from "./NativeRnxExtended.js";
+import { NativeStorageBackend } from "./storage.js";
 
 export interface NativeExtensionRuntimeOptions {
   appVersion: string;

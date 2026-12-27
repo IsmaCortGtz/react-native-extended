@@ -1,5 +1,5 @@
-import { type InstalledExtensionRecord, RnxError, type VerifyOnLoad } from "../types.ts";
-import { getNativeRnxModule, type RnxNativeModuleSpec } from "./NativeRnxExtended.ts";
+import { type InstalledExtensionRecord, RnxError, type VerifyOnLoad } from "../types.js";
+import { getNativeRnxModule, type RnxNativeModuleSpec } from "./NativeRnxExtended.js";
 
 export interface NativeStorageBackendOptions {
   sandboxRoot?: string;

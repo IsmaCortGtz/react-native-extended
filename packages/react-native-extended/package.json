@@ -40,25 +40,42 @@
     "README.md",
     "LICENSE"
   ],
-  "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./native": {
-      "types": "./dist/native/index.d.ts",
-      "default": "./dist/native/index.js"
+      "import": {
+        "types": "./dist/esm/native/index.d.ts",
+        "default": "./dist/esm/native/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/native/index.d.ts",
+        "default": "./dist/cjs/native/index.js"
+      }
     },
     "./web": {
-      "types": "./dist/web/index.d.ts",
-      "default": "./dist/web/index.js"
+      "import": {
+        "types": "./dist/esm/web/index.d.ts",
+        "default": "./dist/esm/web/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/web/index.d.ts",
+        "default": "./dist/cjs/web/index.js"
+      }
     },
-    "./worker": "./dist/web/worker/entry.js",
+    "./worker": "./dist/esm/web/worker/entry.js",
     "./wasm": {
       "types": "./wasm/rnx_wasm.d.ts",
       "default": "./wasm/rnx_wasm.js"
@@ -70,13 +87,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true});\" && tsc -p tsconfig.build.json && tsc -p tsconfig.cjs.json && node -e \"const fs=require('node:fs'); fs.writeFileSync('dist/esm/package.json', JSON.stringify({type:'module'},null,2)+'\\n');\"",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
-    "test:core": "node --test test/core/*.test.mjs",
-    "test:native": "node --test test/native/native-runtime.test.mjs",
+    "test:core": "pnpm build && node --test test/core/*.test.mjs",
+    "test:native": "pnpm build && node --test test/native/native-runtime.test.mjs",
     "test:web": "node test/web/run-browser-tests.mjs",
-    "test": "pnpm test:core && pnpm test:native"
+    "test": "pnpm build && node --test test/core/*.test.mjs && node --test test/native/native-runtime.test.mjs"
   },
   "dependencies": {
     "@msgpack/msgpack": "^3.1.3"

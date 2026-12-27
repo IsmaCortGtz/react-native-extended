@@ -3,9 +3,9 @@ import {
   RnxError,
   type StagedFile,
   type StorageBackend,
-} from "../../types.ts";
-import { RnxIndexedDbRegistry } from "./idb.ts";
-import { BlobUrlRegistry, OpfsFileStore } from "./opfs.ts";
+} from "../../types.js";
+import { RnxIndexedDbRegistry } from "./idb.js";
+import { BlobUrlRegistry, OpfsFileStore } from "./opfs.js";
 
 let slotSeq = 0;
 

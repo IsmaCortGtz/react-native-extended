@@ -1,7 +1,7 @@
-import { RnxError } from "../../src/index.ts";
-import { WebExtensionRuntime } from "../../src/web/index.ts";
-import { WebWorkerPool } from "../../src/web/worker/pool.ts";
-import { hasJspiSupport } from "../../src/web/worker/jspi.ts";
+import { RnxError } from "../../src/index.js";
+import { WebExtensionRuntime } from "../../src/web/index.js";
+import { WebWorkerPool } from "../../src/web/worker/pool.js";
+import { hasJspiSupport } from "../../src/web/worker/jspi.js";
 
 interface CorpusMeta {
   keyA: { publicKey: string; fingerprint: string };
@@ -410,7 +410,7 @@ async function runAllTests(): Promise<TestResult[]> {
 
   await run("all_three_codecs_and_2mib_raw_transfer", async () => {
     const echoLarge = await fetchBytes("/corpus/echo_large.wasm");
-    const { encodePayload, decodePayload } = await import("../../src/web/abi.ts");
+    const { encodePayload, decodePayload } = await import("../../src/web/abi.js");
     const pool = new WebWorkerPool({
       workerFactory: makeWorker,
       maxWorkers: 1,

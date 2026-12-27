@@ -5,8 +5,8 @@ import {
   type PermissionCheckFn,
   RnxError,
   type RuntimeLimits,
-} from "../../types.ts";
-import { encodePayload, decodePayload } from "../abi.ts";
+} from "../../types.js";
+import { encodePayload, decodePayload } from "../abi.js";
 import {
   type ExecutionEngineMode,
   type MainToWorkerInvoke,
@@ -14,7 +14,7 @@ import {
   type WorkerToMainHostCall,
   type WorkerToMainMessage,
   toTransferableBuffer,
-} from "./protocol.ts";
+} from "./protocol.js";
 
 export interface WebHostFunctionHandler {
   spec: HostFunctionSpec;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ExtensionManager } from "../../src/manager.ts";
-import { compareSemver, parseSemver, satisfiesSemverRange } from "../../src/semver.ts";
-import { RnxError } from "../../src/types.ts";
+import { ExtensionManager } from "../../dist/esm/manager.js";
+import { compareSemver, parseSemver, satisfiesSemverRange } from "../../dist/esm/semver.js";
+import { RnxError } from "../../dist/esm/types.js";
 
 function makeManifest(id, version, permissions = [], functions = []) {
   return {

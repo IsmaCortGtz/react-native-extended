@@ -1,10 +1,10 @@
-import { compareSemver } from "./semver.ts";
+import { compareSemver } from "./semver.js";
 import {
   type InstalledExtensionRecord,
   type Manifest,
   RnxError,
   type SignaturePolicy,
-} from "./types.ts";
+} from "./types.js";
 
 /** Minimal storage surface required by `ExtensionRegistry`. */
 export interface RegistryStorage {

@@ -1,4 +1,4 @@
-import { RnxError } from "../types.ts";
+import { RnxError } from "../types.js";
 
 const WASM_HEADER = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 const VAL_I32 = 0x7f;

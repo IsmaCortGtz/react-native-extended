@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { encode as encodeMsgpack } from "@msgpack/msgpack";
 
-import { NativeExtensionRuntime } from "../../src/native/runtime.ts";
-import { RnxError } from "../../src/types.ts";
+import { NativeExtensionRuntime } from "../../dist/esm/native/runtime.js";
+import { RnxError } from "../../dist/esm/types.js";
 
 function createMockNativeModule() {
   const records = new Map();

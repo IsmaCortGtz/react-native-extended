@@ -4,9 +4,9 @@ import {
   packExtension,
   signArchive,
   verifyArchive,
-} from "./commands.ts";
-import type { ExtensionTemplate } from "./templates.ts";
-import type { VerifySignaturePolicy } from "./commands.ts";
+} from "./commands.js";
+import type { ExtensionTemplate } from "./templates.js";
+import type { VerifySignaturePolicy } from "./commands.js";
 
 export const CLI_VERSION = "0.1.1";
 

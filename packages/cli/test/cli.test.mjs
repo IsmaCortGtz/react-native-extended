@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { runCli } from "../src/cli.ts";
-import { buildDeterministicZip, readAndValidateZip } from "../src/zip.ts";
+import { runCli } from "../dist/cli.js";
+import { buildDeterministicZip, readAndValidateZip } from "../dist/zip.js";
 import initRnxWasm, {
   ResumableWasmRuntime,
   validateExtensionZip,

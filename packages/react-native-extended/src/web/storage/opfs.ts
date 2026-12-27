@@ -1,4 +1,4 @@
-import { RnxError, type StagedFile } from "../../types.ts";
+import { RnxError, type StagedFile } from "../../types.js";
 
 const ROOT_DIR_NAME = "rnx-extensions";
 

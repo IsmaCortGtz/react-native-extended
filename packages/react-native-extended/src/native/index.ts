@@ -1,3 +1,3 @@
-export * from "./NativeRnxExtended.ts";
-export * from "./storage.ts";
-export * from "./runtime.ts";
+export * from "./NativeRnxExtended.js";
+export * from "./storage.js";
+export * from "./runtime.js";

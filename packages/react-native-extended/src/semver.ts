@@ -1,4 +1,4 @@
-import { RnxError } from "./types.ts";
+import { RnxError } from "./types.js";
 
 export interface ParsedSemver {
   major: number;

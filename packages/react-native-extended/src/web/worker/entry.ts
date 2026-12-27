@@ -1,5 +1,5 @@
-import { WorkerRuntimeExecutor } from "./executor.ts";
-import type { MainToWorkerMessage, WorkerToMainMessage } from "./protocol.ts";
+import { WorkerRuntimeExecutor } from "./executor.js";
+import type { MainToWorkerMessage, WorkerToMainMessage } from "./protocol.js";
 
 interface WorkerScope {
   postMessage(message: WorkerToMainMessage, transfer?: Transferable[]): void;

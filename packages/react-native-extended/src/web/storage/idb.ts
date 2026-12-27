@@ -1,4 +1,4 @@
-import { type InstalledExtensionRecord, RnxError } from "../../types.ts";
+import { type InstalledExtensionRecord, RnxError } from "../../types.js";
 
 const DEFAULT_DB_NAME = "rnx_extended_registry";
 const STORE_NAME = "extensions";

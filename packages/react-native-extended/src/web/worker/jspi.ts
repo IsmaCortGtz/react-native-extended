@@ -1,5 +1,5 @@
-import type { HostFunctionSpec } from "../../types.ts";
-import type { ExecutionEngineMode } from "./protocol.ts";
+import type { HostFunctionSpec } from "../../types.js";
+import type { ExecutionEngineMode } from "./protocol.js";
 
 /**
  * Minimal ambient typing for the WebAssembly JS Promise Integration (JSPI) proposal.

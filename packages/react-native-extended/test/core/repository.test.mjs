@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 
-import { ExtensionManager } from "../../src/manager.ts";
+import { ExtensionManager } from "../../dist/esm/manager.js";
 import {
   RepositoryClient,
   downloadReleaseArchive,
   expandUrlTemplate,
   validateRepositoryIndex,
-} from "../../src/repository.ts";
-import { sha256HexSync } from "../../src/sha256.ts";
-import { RnxError } from "../../src/types.ts";
+} from "../../dist/esm/repository.js";
+import { sha256HexSync } from "../../dist/esm/sha256.js";
+import { RnxError } from "../../dist/esm/types.js";
 
 function makeManifest(id, version, permissions = []) {
   return {

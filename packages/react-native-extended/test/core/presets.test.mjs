@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ExtensionManager } from "../../src/manager.ts";
+import { ExtensionManager } from "../../dist/esm/manager.js";
 import {
   PRESET_RUNTIME_LIMITS,
   PRESET_VALIDATION_LIMITS,
@@ -9,8 +9,8 @@ import {
   resolveValidationConfig,
   validateRuntimeLimits,
   validateValidationLimits,
-} from "../../src/presets.ts";
-import { RnxError } from "../../src/types.ts";
+} from "../../dist/esm/presets.js";
+import { RnxError } from "../../dist/esm/types.js";
 
 const MIB = 1024 * 1024;
 const KIB = 1024;

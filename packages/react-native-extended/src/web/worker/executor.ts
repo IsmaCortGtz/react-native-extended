@@ -1,4 +1,4 @@
-import { type Codec, type HostFunctionSpec, RnxError, type RuntimeLimits } from "../../types.ts";
+import { type Codec, type HostFunctionSpec, RnxError, type RuntimeLimits } from "../../types.js";
 import {
   EnvelopeKind,
   checkPayloadLimit,
@@ -8,16 +8,16 @@ import {
   packPtrLen,
   parseEnvelopeHeader,
   unpackPtrLen,
-} from "../abi.ts";
-import { type WasmModuleInfo, assertWebMemoryLimits, inspectWasmBinary } from "../wasmInspect.ts";
-import { getJspiApi, hasJspiSupport, selectExecutionEngine } from "./jspi.ts";
+} from "../abi.js";
+import { type WasmModuleInfo, assertWebMemoryLimits, inspectWasmBinary } from "../wasmInspect.js";
+import { getJspiApi, hasJspiSupport, selectExecutionEngine } from "./jspi.js";
 import {
   type ExecutionEngineMode,
   type MainToWorkerInvoke,
   type MainToWorkerMessage,
   type WorkerToMainMessage,
   toTransferableBuffer,
-} from "./protocol.ts";
+} from "./protocol.js";
 
 interface CachedNativeModule {
   module: WebAssembly.Module;
