@@ -491,12 +491,16 @@ async function runAllTests(): Promise<TestResult[]> {
     await rt.init();
 
     const called: string[] = [];
+    const seenContexts: string[] = [];
     rt.registerHostFunction("kv.get", {
       permission: "kv.read",
       codec: "raw",
       isAsync: true,
-      handler: async (payload) => {
+      handler: async (payload, _codec, context) => {
         called.push("kv.get");
+        seenContexts.push(
+          `${context.extensionId}|${context.functionName}|${context.hostFunction}|${context.permission ?? ""}`,
+        );
         await new Promise((r) => setTimeout(r, 5));
         const key = textDec.decode(payload as Uint8Array);
         return textEnc.encode(`val(${key})`);
@@ -506,8 +510,11 @@ async function runAllTests(): Promise<TestResult[]> {
       permission: "kv.write",
       codec: "raw",
       isAsync: true,
-      handler: async (payload) => {
+      handler: async (payload, _codec, context) => {
         called.push("kv.transform");
+        seenContexts.push(
+          `${context.extensionId}|${context.functionName}|${context.hostFunction}|${context.permission ?? ""}`,
+        );
         await new Promise((r) => setTimeout(r, 5));
         const value = textDec.decode(payload as Uint8Array);
         return textEnc.encode(value.toUpperCase());
@@ -546,6 +553,7 @@ async function runAllTests(): Promise<TestResult[]> {
 
       // Chained async host calls on resumable wasmi fallback path
       called.length = 0;
+      seenContexts.length = 0;
       const fallbackRes = await rt.call<Uint8Array, Uint8Array>(
         rec.id,
         "chain",
@@ -555,6 +563,11 @@ async function runAllTests(): Promise<TestResult[]> {
       assertEqual(fallbackRes.engineUsed, "wasmi-fallback", "fallback engine used");
       assertEqual(textDec.decode(fallbackRes.data), "VAL(SEED)", "fallback chained output");
       assertEqual(called.join(","), "kv.get,kv.transform", "fallback host call sequence");
+      assertEqual(
+        seenContexts.join(";"),
+        `${rec.id}|chain|kv.get|kv.read;${rec.id}|chain|kv.transform|kv.write`,
+        "HostCallContext verified on Web",
+      );
 
       // Dynamic permission denial blocks kv.transform without invoking handler
       called.length = 0;

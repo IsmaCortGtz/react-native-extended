@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 
 import { encode as encodeMsgpack } from "@msgpack/msgpack";
 
+import { createNativeRuntimeAdapter } from "../../dist/esm/adapters.js";
+import { ExtensionManager } from "../../dist/esm/manager.js";
+import {
+  getNativeRnxModule,
+  setNativeRnxModule,
+} from "../../dist/esm/native/NativeRnxExtended.js";
 import { NativeExtensionRuntime } from "../../dist/esm/native/runtime.js";
 import { RnxError } from "../../dist/esm/types.js";
 
@@ -16,6 +23,10 @@ function createMockNativeModule() {
   let nextCallId = 1;
   const pendingCalls = new Map();
   let tampered = false;
+  const stageCalls = [];
+  const cleanedDirs = [];
+  const committedDirs = [];
+  let storageInstallCount = 0;
 
   const baseRecord = {
     id: "com.example.demo",
@@ -65,6 +76,12 @@ function createMockNativeModule() {
 
   return {
     abortedOps,
+    stageCalls,
+    cleanedDirs,
+    committedDirs,
+    get storageInstallCount() {
+      return storageInstallCount;
+    },
     setTampered(value) {
       tampered = value;
     },
@@ -104,13 +121,94 @@ function createMockNativeModule() {
         entry.reject(errorJson);
         return true;
       },
-      validateAndExtractFile: async () => "{}",
+      validateAndExtractFile: async (opId, zipPath, stagingRoot, destDir, optionsJson) => {
+        stageCalls.push({ kind: "file", opId, zipPath, stagingRoot, destDir, options: JSON.parse(optionsJson) });
+        validationDispatcher?.(
+          opId,
+          JSON.stringify({
+            type: "manifest",
+            manifest: baseRecord.manifest,
+            signature: baseRecord.signature,
+          }),
+        );
+        validationDispatcher?.(
+          opId,
+          JSON.stringify({
+            type: "entry",
+            entry: {
+              path: "assets/hello.txt",
+              declaredSize: 8,
+              compressedSize: 8,
+              entryIndex: 0,
+              totalEntries: 2,
+            },
+          }),
+        );
+        if (abortedOps.has(opId)) {
+          throw JSON.stringify({
+            code: "OPERATION_ABORTED",
+            numericCode: 1401,
+            category: "lifecycle",
+            message: "Operation aborted by callback",
+          });
+        }
+        return JSON.stringify({
+          manifest: baseRecord.manifest,
+          signature: baseRecord.signature,
+          totalUncompressedBytes: 72,
+          processedEntries: 2,
+        });
+      },
+      validateAndExtractBytes: async (opId, zipBytes, stagingRoot, destDir, optionsJson) => {
+        stageCalls.push({
+          kind: "bytes",
+          opId,
+          size: zipBytes.byteLength,
+          stagingRoot,
+          destDir,
+          options: JSON.parse(optionsJson),
+        });
+        validationDispatcher?.(
+          opId,
+          JSON.stringify({
+            type: "manifest",
+            manifest: baseRecord.manifest,
+            signature: baseRecord.signature,
+          }),
+        );
+        return JSON.stringify({
+          manifest: baseRecord.manifest,
+          signature: baseRecord.signature,
+          totalUncompressedBytes: 72,
+          processedEntries: 2,
+        });
+      },
+      storageCommitStaged: (_sandboxRoot, stagedDir, summaryJson, source) => {
+        const summary = JSON.parse(summaryJson);
+        committedDirs.push({ stagedDir, source });
+        const rec = {
+          ...baseRecord,
+          id: summary.manifest.id,
+          name: summary.manifest.name,
+          version: summary.manifest.version,
+          manifest: summary.manifest,
+          signature: summary.signature,
+          source: source || undefined,
+        };
+        records.set(rec.id, rec);
+        assetBytes.set(`${rec.id}:assets/hello.txt`, new TextEncoder().encode("hello-v1"));
+        return JSON.stringify(rec);
+      },
+      storageCleanupStaged: (_sandboxRoot, stagedDir) => {
+        cleanedDirs.push(stagedDir);
+      },
       invokeBytes: async () => ({
         codec: 2,
         payload: new ArrayBuffer(0),
         metaJson: JSON.stringify({ fuelConsumed: 0, hostCalls: 0 }),
       }),
       storageInstallFromFile: async (opId) => {
+        storageInstallCount += 1;
         validationDispatcher?.(
           opId,
           JSON.stringify({
@@ -294,16 +392,23 @@ test("installs from file://, handles abort, supports codecs, chained async host 
   const rawRes = await runtime.call("com.example.demo", "echo", rawPayload, { codec: "raw" });
   assert.deepEqual(rawRes.data, rawPayload);
 
-  // Chained async host calls.
+  // Chained async host calls with verified HostCallContext.
+  const seenContexts = [];
   runtime.registerHostFunction("kv.get", {
     permission: "kv.read",
     codec: "raw",
-    handler: async (bytes) => new TextEncoder().encode(`got:${new TextDecoder().decode(bytes)}`),
+    handler: async (bytes, _codec, context) => {
+      seenContexts.push(context);
+      return new TextEncoder().encode(`got:${new TextDecoder().decode(bytes)}`);
+    },
   });
   runtime.registerHostFunction("kv.transform", {
     permission: "kv.write",
     codec: "raw",
-    handler: async (bytes) => new TextEncoder().encode(`${new TextDecoder().decode(bytes)}->done`),
+    handler: async (bytes, _codec, context) => {
+      seenContexts.push(context);
+      return new TextEncoder().encode(`${new TextDecoder().decode(bytes)}->done`);
+    },
   });
 
   const chainRes = await runtime.call("com.example.demo", "chain", new TextEncoder().encode("k"), {
@@ -311,6 +416,20 @@ test("installs from file://, handles abort, supports codecs, chained async host 
   });
   assert.equal(chainRes.hostCalls, 2);
   assert.equal(new TextDecoder().decode(chainRes.data), "got:k->done");
+  assert.deepEqual(seenContexts, [
+    {
+      extensionId: "com.example.demo",
+      functionName: "chain",
+      hostFunction: "kv.get",
+      permission: "kv.read",
+    },
+    {
+      extensionId: "com.example.demo",
+      functionName: "chain",
+      hostFunction: "kv.transform",
+      permission: "kv.write",
+    },
+  ]);
 
   // Dynamic permission check blocks second host call.
   runtime.setPermissionChecker((req) => req.hostFunction !== "kv.transform");
@@ -336,4 +455,116 @@ test("installs from file://, handles abort, supports codecs, chained async host 
   await runtime.uninstall("com.example.demo");
   assert.equal(await runtime.storage.get("com.example.demo"), null);
   runtime.dispose();
+});
+
+test("getNativeRnxModule resolves __turboModuleProxy first, falls back to TurboModuleRegistry, and errors when absent", () => {
+  const g = globalThis;
+  const prevProxy = g.__turboModuleProxy;
+  const prevRegistry = g.TurboModuleRegistry;
+  const proxyMod = { tag: "proxy" };
+  const registryMod = { tag: "registry" };
+  const explicitMod = { tag: "explicit" };
+
+  try {
+    setNativeRnxModule(null);
+    delete g.__turboModuleProxy;
+    delete g.TurboModuleRegistry;
+    assert.throws(
+      () => getNativeRnxModule(),
+      (err) => err instanceof RnxError && err.code === "CONFIG_INVALID",
+    );
+
+    g.TurboModuleRegistry = { get: (name) => (name === "RnxExtended" ? registryMod : null) };
+    assert.equal(getNativeRnxModule(), registryMod);
+
+    g.__turboModuleProxy = (name) => (name === "RnxExtended" ? proxyMod : null);
+    assert.equal(getNativeRnxModule(), proxyMod);
+
+    setNativeRnxModule(explicitMod);
+    assert.equal(getNativeRnxModule(), explicitMod);
+  } finally {
+    setNativeRnxModule(null);
+    if (prevProxy === undefined) {
+      delete g.__turboModuleProxy;
+    } else {
+      g.__turboModuleProxy = prevProxy;
+    }
+    if (prevRegistry === undefined) {
+      delete g.TurboModuleRegistry;
+    } else {
+      g.TurboModuleRegistry = prevRegistry;
+    }
+  }
+});
+
+test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, promotes staged dir without re-extracting, cleans up on rollback, and supports installFromBytes", async () => {
+  const mock = createMockNativeModule();
+  const runtime = new NativeExtensionRuntime({
+    appVersion: "2.3.4",
+    libraryVersion: "0.1.1",
+    nativeModule: mock.mod,
+  });
+  const adapter = createNativeRuntimeAdapter(runtime, "android");
+  const manager = new ExtensionManager({
+    appVersion: "2.3.4",
+    libraryVersion: "0.1.1",
+    adapter,
+    signaturePolicy: { policy: "optional" },
+  });
+
+  // 1. Abort inside stageFromFile callback propagates OPERATION_ABORTED.
+  await assert.rejects(
+    () =>
+      manager.installFromFile("file:///tmp/demo.zip", {
+        onEntry: (_entry, abort) => abort(),
+      }),
+    (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED",
+  );
+  assert.equal(mock.stageCalls[0].options.appVersion, "2.3.4");
+  assert.equal(mock.stageCalls[0].options.libraryVersion, "0.1.1");
+
+  // 2. onBeforeCommit returning false rolls back staged dir via storageCleanupStaged.
+  const events = [];
+  await assert.rejects(
+    () =>
+      manager.installFromFile("file:///tmp/demo.zip", {
+        onManifest: (manifest) => events.push(`manifest:${manifest.id}`),
+        onBeforeCommit: async () => false,
+      }),
+    (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED",
+  );
+  assert.deepEqual(events, ["manifest:com.example.demo"]);
+  assert.equal(mock.cleanedDirs.length, 1);
+  assert.equal(mock.committedDirs.length, 0);
+
+  // 3. Clean installFromFile promotes via storageCommitStaged and never calls storageInstallFromFile.
+  const installed = await manager.installFromFile("file:///tmp/demo.zip", {
+    source: "file://local",
+  });
+  assert.equal(installed.id, "com.example.demo");
+  assert.equal(mock.committedDirs.length, 1);
+  assert.equal(mock.storageInstallCount, 0);
+
+  // 4. installFromBytes works end-to-end via stageFromBytes -> validateAndExtractBytes -> commitStaged.
+  const upgraded = await manager.installFromBytes(new Uint8Array([80, 75, 3, 4]), {
+    allowUpgrade: true,
+    source: "repo:test",
+  });
+  assert.equal(upgraded.id, "com.example.demo");
+  assert.equal(mock.stageCalls.at(-1).kind, "bytes");
+  assert.equal(mock.stageCalls.at(-1).options.appVersion, "2.3.4");
+  assert.equal(mock.stageCalls.at(-1).options.libraryVersion, "0.1.1");
+  assert.equal(mock.committedDirs.length, 2);
+
+  manager.dispose();
+});
+
+test("CommonJS build loads cleanly via require()", () => {
+  const require = createRequire(import.meta.url);
+  const pkg = require("../../dist/cjs/index.js");
+  assert.equal(typeof pkg.ExtensionManager, "function");
+  assert.equal(typeof pkg.createNativeRuntimeAdapter, "function");
+  assert.equal(typeof pkg.RnxError, "function");
+  assert.equal(typeof pkg.native?.getNativeRnxModule, "function");
+  assert.equal(typeof pkg.web?.WebExtensionRuntime, "function");
 });

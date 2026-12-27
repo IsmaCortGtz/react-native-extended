@@ -260,3 +260,58 @@ test("ExtensionManager enforces duplicate rejection, atomic upgrades, rollback, 
   );
   manager.dispose();
 });
+
+test("ExtensionManager supports async onBeforeCommit hook with rollback on cancel or throw", async () => {
+  const mock = createMemoryAdapter();
+  const manager = new ExtensionManager({
+    appVersion: "1.0.0",
+    adapter: mock.adapter,
+    signaturePolicy: { policy: "optional" },
+  });
+
+  const manifest = makeManifest("com.example.review", "1.0.0", []);
+  const sig = { status: "unverified" };
+
+  // Returning false rolls back and rejects with OPERATION_ABORTED (1401).
+  mock.setNextStage({ manifest, signature: sig });
+  await assert.rejects(
+    () =>
+      manager.installFromBytes(new Uint8Array([1]), {
+        onBeforeCommit: async (m, s) => {
+          assert.equal(m.id, "com.example.review");
+          assert.equal(s.status, "unverified");
+          return false;
+        },
+      }),
+    (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED" && err.numericCode === 1401,
+  );
+  assert.equal(await manager.getExtension("com.example.review"), null);
+  assert.equal(mock.rollbackCount, 1);
+
+  // Throwing inside onBeforeCommit rolls back and rejects with OPERATION_ABORTED (1401).
+  mock.setNextStage({ manifest, signature: sig });
+  await assert.rejects(
+    () =>
+      manager.installFromBytes(new Uint8Array([1]), {
+        onBeforeCommit: async () => {
+          throw new Error("user dismissed sheet");
+        },
+      }),
+    (err) =>
+      err instanceof RnxError &&
+      err.code === "OPERATION_ABORTED" &&
+      err.numericCode === 1401 &&
+      err.message.includes("user dismissed sheet"),
+  );
+  assert.equal(await manager.getExtension("com.example.review"), null);
+  assert.equal(mock.rollbackCount, 2);
+
+  // Returning Promise<true> commits normally.
+  mock.setNextStage({ manifest, signature: sig });
+  const installed = await manager.installFromBytes(new Uint8Array([1]), {
+    onBeforeCommit: async () => true,
+  });
+  assert.equal(installed.id, "com.example.review");
+  assert.equal(mock.rollbackCount, 2);
+  manager.dispose();
+});
