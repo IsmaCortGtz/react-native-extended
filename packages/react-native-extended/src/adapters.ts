@@ -1,0 +1,152 @@
+import type { RuntimeAdapter, StageOptions, StagedInstallation } from "./manager.ts";
+import type { NativeExtensionRuntime } from "./native/runtime.ts";
+import type { ValidatedPackage } from "./types.ts";
+import type { WebExtensionRuntime } from "./web/runtime.ts";
+
+/** Wraps a `WebExtensionRuntime` with true two-phase OPFS/IndexedDB staging and rollback. */
+export function createWebRuntimeAdapter(runtime: WebExtensionRuntime): RuntimeAdapter {
+  return {
+    platform: "web",
+    storage: {
+      get: (id) => runtime.storage.get(id),
+      list: () => runtime.storage.list(),
+      setEnabled: (id, enabled) => runtime.storage.setEnabled(id, enabled),
+      uninstall: (id) => runtime.uninstall(id),
+      getAssetUri: (id, path) => runtime.getAssetUri(id, path),
+      readAssetBytes: (id, path) => runtime.readAssetBytes(id, path),
+      revokeAssetUri: (uri) => runtime.revokeAssetUri(uri),
+      revokeExtensionAssetUris: (id) => runtime.storage.revokeExtensionAssetUris(id),
+    },
+    registerHostFunction: (name, options) => runtime.registerHostFunction(name, options),
+    setPermissionChecker: (checker) => runtime.setPermissionChecker(checker),
+    async stageFromBytes(zipBytes: Uint8Array, options: StageOptions): Promise<StagedInstallation> {
+      const { validated, files } = await runtime.validateBytes(zipBytes, options);
+      let committed = false;
+      return {
+        manifest: validated.manifest,
+        signature: validated.signature,
+        async commit() {
+          const existing = await runtime.storage.get(validated.manifest.id);
+          const tofuFingerprint =
+            validated.signature.status === "verified"
+              ? validated.signature.fingerprint
+              : (existing?.tofuFingerprint ?? null);
+          const now = new Date().toISOString();
+          const record = await runtime.storage.installOrUpgrade(
+            {
+              id: validated.manifest.id,
+              name: validated.manifest.name,
+              version: validated.manifest.version,
+              enabled: existing?.enabled ?? true,
+              manifest: validated.manifest,
+              signature: validated.signature,
+              tofuFingerprint,
+              installedAt: existing?.installedAt ?? now,
+              updatedAt: now,
+              source: options.source,
+            },
+            files,
+          );
+          if (existing) {
+            runtime.workerPool.invalidateExtension(record.id);
+          }
+          committed = true;
+          return record;
+        },
+        async rollback() {
+          if (!committed) {
+            files.length = 0;
+          }
+        },
+      };
+    },
+    async call<TInput, TOutput>(
+      extensionId: string,
+      functionName: string,
+      input: TInput,
+      options?: Parameters<RuntimeAdapter["call"]>[3],
+    ) {
+      const res = await runtime.call<TInput, TOutput>(extensionId, functionName, input, options);
+      return {
+        data: res.data,
+        codec: res.codec,
+        hostCalls: res.hostCalls,
+        engineUsed: res.engineUsed,
+      };
+    },
+    dispose: () => runtime.dispose(),
+  };
+}
+
+let nativeStageSeq = 0;
+
+/** Wraps a `NativeExtensionRuntime` with pre-flight staging validation before atomic commit. */
+export function createNativeRuntimeAdapter(
+  runtime: NativeExtensionRuntime,
+  platform: "ios" | "android" = "android",
+): RuntimeAdapter {
+  return {
+    platform,
+    storage: {
+      get: (id) => runtime.storage.get(id),
+      list: () => runtime.storage.list(),
+      setEnabled: (id, enabled) => runtime.storage.setEnabled(id, enabled),
+      uninstall: (id) => runtime.uninstall(id),
+      getAssetUri: (id, path, verifyOnLoad) => runtime.getAssetUri(id, path, verifyOnLoad),
+      readAssetBytes: (id, path, verifyOnLoad) => runtime.readAssetBytes(id, path, verifyOnLoad),
+      revokeAssetUri: (uri) => runtime.storage.revokeAssetUri(uri),
+      revokeExtensionAssetUris: (id) => runtime.storage.revokeExtensionAssetUris(id),
+    },
+    registerHostFunction: (name, options) => runtime.registerHostFunction(name, options),
+    setPermissionChecker: (checker) => runtime.setPermissionChecker(checker),
+    async stageFromFile(zipPath: string, options: StageOptions): Promise<StagedInstallation> {
+      nativeStageSeq += 1;
+      const opId = `stage-${nativeStageSeq}`;
+      const stagingRoot = `${runtime.storage.sandboxRoot}/staging`;
+      const destDir = `${stagingRoot}/check-${nativeStageSeq}`;
+      const optsJson = JSON.stringify({
+        appVersion: "0.0.0",
+        preset: options.preset,
+        limits: options.limits,
+        signaturePolicy: options.signaturePolicy,
+      });
+      const summaryJson = await runtime.nativeModule.validateAndExtractFile(
+        opId,
+        zipPath,
+        stagingRoot,
+        destDir,
+        optsJson,
+      );
+      const summary = JSON.parse(summaryJson) as ValidatedPackage;
+      return {
+        manifest: summary.manifest,
+        signature: summary.signature,
+        commit: () =>
+          runtime.installFromFile(zipPath, {
+            preset: options.preset,
+            limits: options.limits,
+            signaturePolicy: options.signaturePolicy,
+            source: options.source,
+            callbacks: options.callbacks,
+          }),
+        async rollback() {
+          // Pre-flight stage never mutates registry.json or existing active extension slots.
+        },
+      };
+    },
+    async call(extensionId, functionName, input, options) {
+      const res = await runtime.call(extensionId, functionName, input, {
+        codec: options?.codec,
+        limits: options?.limits,
+        maxHostCalls: options?.maxHostCalls,
+      });
+      return {
+        data: res.data as never,
+        codec: res.codec,
+        hostCalls: res.hostCalls,
+        fuelConsumed: res.fuelConsumed,
+      };
+    },
+    dispose: () => runtime.dispose(),
+  };
+}

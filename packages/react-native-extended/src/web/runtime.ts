@@ -107,6 +107,67 @@ export class WebExtensionRuntime {
     await this.ensureValidator();
   }
 
+  /**
+   * Validates a `.zip` package using `rnx-wasm` without committing to OPFS or IndexedDB.
+   * Enables two-phase stage -> policy check -> commit/rollback inside `ExtensionManager`.
+   */
+  async validateBytes(
+    zipBytes: Uint8Array,
+    options: WebInstallOptions = {},
+  ): Promise<{ validated: ValidatedPackage; files: StagedFile[] }> {
+    const validator = await this.ensureValidator();
+    let aborted = false;
+    const abort = () => {
+      aborted = true;
+    };
+
+    const optsJson = JSON.stringify({
+      appVersion: this.appVersion,
+      libraryVersion: this.libraryVersion,
+      preset: options.preset,
+      limits: options.limits,
+      signaturePolicy: options.signaturePolicy,
+    });
+
+    const onEvent = options.callbacks
+      ? (eventJson: string): boolean => {
+          const event = JSON.parse(eventJson) as
+            | { type: "manifest"; manifest: Manifest; signature: SignatureVerification }
+            | { type: "entry"; entry: Parameters<NonNullable<ValidationCallbacks["onEntry"]>>[0] }
+            | {
+                type: "progress";
+                progress: Parameters<NonNullable<ValidationCallbacks["onProgress"]>>[0];
+              }
+            | {
+                type: "suspicious";
+                warning: Parameters<NonNullable<ValidationCallbacks["onSuspicious"]>>[0];
+              };
+          if (event.type === "manifest") {
+            options.callbacks?.onManifest?.(event.manifest, event.signature, abort);
+          } else if (event.type === "entry") {
+            options.callbacks?.onEntry?.(event.entry, abort);
+          } else if (event.type === "progress") {
+            options.callbacks?.onProgress?.(event.progress, abort);
+          } else if (event.type === "suspicious") {
+            options.callbacks?.onSuspicious?.(event.warning, abort);
+          }
+          return !aborted;
+        }
+      : undefined;
+
+    try {
+      const raw = validator.validateExtensionZip(zipBytes, optsJson, onEvent);
+      const validated = JSON.parse(raw.summaryJson) as ValidatedPackage;
+      const files = raw.files.map((entry) => ({
+        path: entry.path,
+        bytes: entry.bytes,
+      }));
+      return { validated, files };
+    } catch (err) {
+      throw RnxError.fromUnknown(err, "Extension validation failed");
+    }
+  }
+
   private async ensureValidator(): Promise<RnxWasmValidatorModule> {
     if (this.validatorMod) {
       return this.validatorMod;
