@@ -1,5 +1,6 @@
 import {
   type Codec,
+  type HostCallContext,
   type HostFunctionSpec,
   type PermissionCheckFn,
   RnxError,
@@ -17,7 +18,11 @@ import {
 
 export interface WebHostFunctionHandler {
   spec: HostFunctionSpec;
-  handler: (payload: unknown, codec: Codec) => unknown | Promise<unknown>;
+  handler: (
+    payload: unknown,
+    codec: Codec,
+    context: HostCallContext,
+  ) => unknown | Promise<unknown>;
 }
 
 export interface WorkerInvokeInput {
@@ -382,7 +387,13 @@ export class WebWorkerPool {
 
     try {
       const decodedInput = decodePayload(msg.codec, new Uint8Array(msg.payload));
-      const result = await registered.handler(decodedInput, msg.codec);
+      const context: HostCallContext = {
+        extensionId: active.input.extensionId,
+        functionName: active.input.functionName,
+        hostFunction: msg.hostFunction,
+        permission: requiredPerm,
+      };
+      const result = await registered.handler(decodedInput, msg.codec, context);
       const responseBytes = encodePayload(msg.codec, result);
       if (!this.activeByCallId.has(msg.invocationId)) {
         return;

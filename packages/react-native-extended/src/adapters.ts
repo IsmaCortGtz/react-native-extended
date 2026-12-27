@@ -80,6 +80,36 @@ export function createWebRuntimeAdapter(runtime: WebExtensionRuntime): RuntimeAd
 
 let nativeStageSeq = 0;
 
+function createNativeStagedInstallation(
+  runtime: NativeExtensionRuntime,
+  destDir: string,
+  summary: ValidatedPackage,
+  source?: string,
+): StagedInstallation {
+  let settled = false;
+  return {
+    manifest: summary.manifest,
+    signature: summary.signature,
+    async commit() {
+      try {
+        const record = await runtime.commitStaged(destDir, summary, source);
+        settled = true;
+        return record;
+      } catch (err) {
+        runtime.cleanupStaged(destDir);
+        settled = true;
+        throw err;
+      }
+    },
+    async rollback() {
+      if (!settled) {
+        settled = true;
+        runtime.cleanupStaged(destDir);
+      }
+    },
+  };
+}
+
 /** Wraps a `NativeExtensionRuntime` with pre-flight staging validation before atomic commit. */
 export function createNativeRuntimeAdapter(
   runtime: NativeExtensionRuntime,
@@ -99,40 +129,29 @@ export function createNativeRuntimeAdapter(
     },
     registerHostFunction: (name, options) => runtime.registerHostFunction(name, options),
     setPermissionChecker: (checker) => runtime.setPermissionChecker(checker),
-    async stageFromFile(zipPath: string, options: StageOptions): Promise<StagedInstallation> {
+    async stageFromBytes(zipBytes: Uint8Array, options: StageOptions): Promise<StagedInstallation> {
       nativeStageSeq += 1;
-      const opId = `stage-${nativeStageSeq}`;
-      const stagingRoot = `${runtime.storage.sandboxRoot}/staging`;
-      const destDir = `${stagingRoot}/check-${nativeStageSeq}`;
-      const optsJson = JSON.stringify({
-        appVersion: "0.0.0",
+      const destDir = `${runtime.storage.sandboxRoot}/staging/stage-${nativeStageSeq}`;
+      const summary = await runtime.validateAndExtractBytes(zipBytes, destDir, {
         preset: options.preset,
         limits: options.limits,
         signaturePolicy: options.signaturePolicy,
+        source: options.source,
+        callbacks: options.callbacks,
       });
-      const summaryJson = await runtime.nativeModule.validateAndExtractFile(
-        opId,
-        zipPath,
-        stagingRoot,
-        destDir,
-        optsJson,
-      );
-      const summary = JSON.parse(summaryJson) as ValidatedPackage;
-      return {
-        manifest: summary.manifest,
-        signature: summary.signature,
-        commit: () =>
-          runtime.installFromFile(zipPath, {
-            preset: options.preset,
-            limits: options.limits,
-            signaturePolicy: options.signaturePolicy,
-            source: options.source,
-            callbacks: options.callbacks,
-          }),
-        async rollback() {
-          // Pre-flight stage never mutates registry.json or existing active extension slots.
-        },
-      };
+      return createNativeStagedInstallation(runtime, destDir, summary, options.source);
+    },
+    async stageFromFile(zipPath: string, options: StageOptions): Promise<StagedInstallation> {
+      nativeStageSeq += 1;
+      const destDir = `${runtime.storage.sandboxRoot}/staging/stage-${nativeStageSeq}`;
+      const summary = await runtime.validateAndExtractFile(zipPath, destDir, {
+        preset: options.preset,
+        limits: options.limits,
+        signaturePolicy: options.signaturePolicy,
+        source: options.source,
+        callbacks: options.callbacks,
+      });
+      return createNativeStagedInstallation(runtime, destDir, summary, options.source);
     },
     async call(extensionId, functionName, input, options) {
       const res = await runtime.call(extensionId, functionName, input, {

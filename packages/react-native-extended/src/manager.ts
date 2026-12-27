@@ -26,6 +26,7 @@ import {
 } from "./registry.ts";
 import {
   type Codec,
+  type HostCallContext,
   type InstalledExtensionRecord,
   type Manifest,
   type PermissionCheckFn,
@@ -74,7 +75,11 @@ export interface HostFunctionRegistration {
   permission?: string;
   codec?: Codec;
   isAsync?: boolean;
-  handler: (payload: unknown, codec: Codec) => unknown | Promise<unknown>;
+  handler: (
+    payload: unknown,
+    codec: Codec,
+    context: HostCallContext,
+  ) => unknown | Promise<unknown>;
 }
 
 export interface ManagerStorage extends RegistryStorage {
@@ -134,6 +139,15 @@ export interface InstallOptions extends InstallPolicyOptions, ValidationCallback
   limits?: ValidationLimits;
   signaturePolicy?: SignaturePolicy;
   source?: string;
+  /**
+   * Optional async hook invoked after staging, manifest/policy checks, and TOFU checks,
+   * right before committing. Returning `false` or throwing rolls back the staged install
+   * and rejects with `OPERATION_ABORTED` (1401).
+   */
+  onBeforeCommit?: (
+    manifest: Manifest,
+    signature: SignatureVerification,
+  ) => boolean | Promise<boolean>;
 }
 
 /**
@@ -485,6 +499,32 @@ export class ExtensionManager {
               expectedFingerprint: effectivePolicy.pinnedFingerprint,
               actualFingerprint: staged.signature.fingerprint,
             },
+          );
+        }
+      }
+
+      if (options.onBeforeCommit) {
+        let proceed = false;
+        try {
+          proceed = await options.onBeforeCommit(staged.manifest, staged.signature);
+        } catch (err) {
+          throw RnxError.create(
+            "OPERATION_ABORTED",
+            1401,
+            "lifecycle",
+            err instanceof Error && err.message
+              ? `Install aborted in onBeforeCommit: ${err.message}`
+              : `Install aborted in onBeforeCommit for '${staged.manifest.id}'`,
+            { stage: "before-commit", extensionId: staged.manifest.id },
+          );
+        }
+        if (!proceed) {
+          throw RnxError.create(
+            "OPERATION_ABORTED",
+            1401,
+            "lifecycle",
+            `Install aborted in onBeforeCommit for '${staged.manifest.id}'`,
+            { stage: "before-commit", extensionId: staged.manifest.id },
           );
         }
       }

@@ -1,6 +1,7 @@
 import { codecFromNumber, codecToNumber, decodePayload, encodePayload } from "../codec.ts";
 import {
   type Codec,
+  type HostCallContext,
   type InstalledExtensionRecord,
   type Manifest,
   type PermissionCheckFn,
@@ -9,6 +10,7 @@ import {
   type RuntimeLimits,
   type SignaturePolicy,
   type SignatureVerification,
+  type ValidatedPackage,
   type ValidationCallbacks,
   type ValidationLimits,
   type VerifyOnLoad,
@@ -49,7 +51,11 @@ interface RegisteredHostEntry {
   requiredPermission?: string;
   defaultCodec: Codec;
   isAsync: boolean;
-  handler: (payload: unknown, codec: Codec) => unknown | Promise<unknown>;
+  handler: (
+    payload: unknown,
+    codec: Codec,
+    context: HostCallContext,
+  ) => unknown | Promise<unknown>;
 }
 
 interface HostCallMetaWire {
@@ -86,8 +92,8 @@ function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 export class NativeExtensionRuntime {
   readonly storage: NativeStorageBackend;
   readonly nativeModule: RnxNativeModuleSpec;
-  private readonly appVersion: string;
-  private readonly libraryVersion?: string;
+  readonly appVersion: string;
+  readonly libraryVersion?: string;
   private readonly defaultLimits: RuntimeLimits;
   private readonly hostFunctions = new Map<string, RegisteredHostEntry>();
   private readonly activeCallbacks = new Map<string, ValidationCallbacks>();
@@ -123,7 +129,11 @@ export class NativeExtensionRuntime {
       permission?: string;
       codec?: Codec;
       isAsync?: boolean;
-      handler: (payload: unknown, codec: Codec) => unknown | Promise<unknown>;
+      handler: (
+        payload: unknown,
+        codec: Codec,
+        context: HostCallContext,
+      ) => unknown | Promise<unknown>;
     },
   ): void {
     const defaultCodec = options.codec ?? "json";
@@ -146,6 +156,104 @@ export class NativeExtensionRuntime {
 
   setPermissionChecker(checker?: PermissionCheckFn): void {
     this.permissionChecker = checker;
+  }
+
+  async validateAndExtractFile(
+    zipPath: string,
+    destDir: string,
+    options: NativeInstallOptions = {},
+  ): Promise<ValidatedPackage> {
+    this.opSeq += 1;
+    const operationId = `stage-${this.opSeq}`;
+    if (options.callbacks) {
+      this.activeCallbacks.set(operationId, options.callbacks);
+    }
+
+    const stagingRoot = `${this.storage.sandboxRoot}/staging`;
+    const optsJson = JSON.stringify({
+      appVersion: this.appVersion,
+      libraryVersion: this.libraryVersion,
+      preset: options.preset,
+      limits: options.limits,
+      signaturePolicy: options.signaturePolicy,
+    });
+
+    try {
+      const summaryJson = await this.nativeModule.validateAndExtractFile(
+        operationId,
+        zipPath,
+        stagingRoot,
+        destDir,
+        optsJson,
+      );
+      return JSON.parse(summaryJson) as ValidatedPackage;
+    } catch (err) {
+      throw RnxError.fromUnknown(err, "Failed to validate extension from file");
+    } finally {
+      this.activeCallbacks.delete(operationId);
+    }
+  }
+
+  async validateAndExtractBytes(
+    zipBytes: Uint8Array,
+    destDir: string,
+    options: NativeInstallOptions = {},
+  ): Promise<ValidatedPackage> {
+    this.opSeq += 1;
+    const operationId = `stage-${this.opSeq}`;
+    if (options.callbacks) {
+      this.activeCallbacks.set(operationId, options.callbacks);
+    }
+
+    const stagingRoot = `${this.storage.sandboxRoot}/staging`;
+    const optsJson = JSON.stringify({
+      appVersion: this.appVersion,
+      libraryVersion: this.libraryVersion,
+      preset: options.preset,
+      limits: options.limits,
+      signaturePolicy: options.signaturePolicy,
+    });
+
+    try {
+      const summaryJson = await this.nativeModule.validateAndExtractBytes(
+        operationId,
+        toExactArrayBuffer(zipBytes),
+        stagingRoot,
+        destDir,
+        optsJson,
+      );
+      return JSON.parse(summaryJson) as ValidatedPackage;
+    } catch (err) {
+      throw RnxError.fromUnknown(err, "Failed to validate extension from bytes");
+    } finally {
+      this.activeCallbacks.delete(operationId);
+    }
+  }
+
+  async commitStaged(
+    stagedDir: string,
+    summary: ValidatedPackage,
+    source?: string,
+  ): Promise<InstalledExtensionRecord> {
+    try {
+      const json = this.nativeModule.storageCommitStaged(
+        this.storage.sandboxRoot,
+        stagedDir,
+        JSON.stringify(summary),
+        source ?? "",
+      );
+      return JSON.parse(json) as InstalledExtensionRecord;
+    } catch (err) {
+      throw RnxError.fromUnknown(err, "Failed to commit staged extension");
+    }
+  }
+
+  cleanupStaged(stagedDir: string): void {
+    try {
+      this.nativeModule.storageCleanupStaged(this.storage.sandboxRoot, stagedDir);
+    } catch {
+      // Best-effort cleanup during rollback.
+    }
   }
 
   async installFromFile(
@@ -370,7 +478,13 @@ export class NativeExtensionRuntime {
 
     try {
       const decoded = decodePayload(meta.codec, new Uint8Array(payload));
-      const result = await entry.handler(decoded, meta.codec);
+      const context: HostCallContext = {
+        extensionId: meta.extensionId,
+        functionName: meta.functionName,
+        hostFunction: meta.hostFunction,
+        permission: entry.requiredPermission,
+      };
+      const result = await entry.handler(decoded, meta.codec, context);
       const responseBytes = encodePayload(meta.codec, result);
       this.nativeModule.resolveHostCall(
         callId,

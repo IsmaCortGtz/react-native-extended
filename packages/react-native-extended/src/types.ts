@@ -284,6 +284,13 @@ export interface HostFunctionSpec {
   isAsync: boolean;
 }
 
+export interface HostCallContext {
+  readonly extensionId: string;
+  readonly functionName: string;
+  readonly hostFunction: string;
+  readonly permission?: string;
+}
+
 export interface PermissionRequest {
   extensionId: string;
   functionName: string;

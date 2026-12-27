@@ -31,6 +31,20 @@ export interface RnxNativeModuleSpec {
     destDir: string,
     optionsJson: string,
   ): Promise<string>;
+  validateAndExtractBytes(
+    operationId: string,
+    zipBytes: ArrayBuffer,
+    stagingRoot: string,
+    destDir: string,
+    optionsJson: string,
+  ): Promise<string>;
+  storageCommitStaged(
+    sandboxRoot: string,
+    stagedDir: string,
+    summaryJson: string,
+    source: string,
+  ): string;
+  storageCleanupStaged(sandboxRoot: string, stagedDir: string): void;
   invokeBytes(
     operationId: string,
     keyJson: string,
@@ -74,6 +88,7 @@ export interface RnxNativeModuleSpec {
 }
 
 interface TurboModuleGlobal {
+  __turboModuleProxy?: (name: string) => unknown;
   TurboModuleRegistry?: {
     get?: (name: string) => unknown;
   };
@@ -94,8 +109,18 @@ export function getNativeRnxModule(): RnxNativeModuleSpec {
   if (registeredNativeModule) {
     return registeredNativeModule;
   }
-  const registry = (globalThis as TurboModuleGlobal).TurboModuleRegistry;
-  const candidate = registry?.get?.("RnxExtended") as RnxNativeModuleSpec | null | undefined;
+  const g = globalThis as TurboModuleGlobal;
+  const proxyCandidate = g.__turboModuleProxy?.("RnxExtended") as
+    | RnxNativeModuleSpec
+    | null
+    | undefined;
+  if (proxyCandidate) {
+    return proxyCandidate;
+  }
+  const candidate = g.TurboModuleRegistry?.get?.("RnxExtended") as
+    | RnxNativeModuleSpec
+    | null
+    | undefined;
   if (candidate) {
     return candidate;
   }

@@ -1,5 +1,6 @@
 import {
   type Codec,
+  type HostCallContext,
   type InstalledExtensionRecord,
   type Manifest,
   type PermissionCheckFn,
@@ -200,7 +201,11 @@ export class WebExtensionRuntime {
       permission?: string;
       codec?: Codec;
       isAsync?: boolean;
-      handler: (payload: unknown, codec: Codec) => unknown | Promise<unknown>;
+      handler: (
+        payload: unknown,
+        codec: Codec,
+        context: HostCallContext,
+      ) => unknown | Promise<unknown>;
     },
   ): void {
     this.workerPool.registerHostFunction({
