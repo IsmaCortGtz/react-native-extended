@@ -21,7 +21,16 @@ function run(cmd, args) {
   }
 }
 
-run("cargo", ["build", "-p", "rnx-wasm", "--target", "wasm32-unknown-unknown", "--release"]);
+run("cargo", [
+  "build",
+  "-p",
+  "rnx-wasm",
+  "--target",
+  "wasm32-unknown-unknown",
+  "--release",
+  "--config",
+  'profile.release.strip="none"',
+]);
 run("wasm-bindgen", ["--target", "web", "--out-dir", outDir, wasmPath]);
 
 fs.mkdirSync(pkgWasmDir, { recursive: true });
