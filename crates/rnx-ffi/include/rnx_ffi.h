@@ -155,6 +155,39 @@ bool rnx_validate_and_extract_file_async(
     void* user_data);
 
 /**
+ * Runs in-memory .zip validation and extraction on a dedicated Rust worker thread.
+ * Returns false only if required arguments are invalid or thread spawn fails.
+ */
+bool rnx_validate_and_extract_bytes_async(
+    const uint8_t* zip_ptr,
+    size_t zip_len,
+    const char* staging_root,
+    const char* dest_dir,
+    const char* options_json,
+    const RnxAbortHandle* abort_handle,
+    RnxValidationEventCallback on_event,
+    RnxJsonCompletionCallback on_complete,
+    void* user_data);
+
+/**
+ * Promotes a previously staged directory strictly inside <sandbox_root>/staging into an
+ * immutable extension slot and atomically updates registry.json. `runtime` and `source` may be NULL.
+ */
+RnxJsonResult rnx_storage_commit_staged(
+    const char* sandbox_root,
+    RnxRuntimeHandle* runtime,
+    const char* staged_dir,
+    const char* summary_json,
+    const char* source);
+
+/**
+ * Deletes a staged directory strictly inside <sandbox_root>/staging. Idempotent when absent.
+ */
+RnxJsonResult rnx_storage_cleanup_staged(
+    const char* sandbox_root,
+    const char* staged_dir);
+
+/**
  * Streams a file from disk and verifies its lowercase hex SHA-256 digest and optional
  * exact byte length (pass negative expected_size to skip size matching).
  */

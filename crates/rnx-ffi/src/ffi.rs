@@ -16,12 +16,14 @@ use rnx_core::error::{ErrorCode, RnxError};
 
 use crate::runtime::RuntimeState;
 use crate::storage::{
-    get_asset_uri, get_extension, install_from_file, invoke_installed_on_thread, list_extensions,
-    parse_verify_on_load, read_extension_file, set_extension_enabled, uninstall_extension,
-    verify_extension,
+    cleanup_staged, commit_staged, get_asset_uri, get_extension, install_from_file,
+    invoke_installed_on_thread, list_extensions, parse_verify_on_load, read_extension_file,
+    set_extension_enabled, uninstall_extension, verify_extension,
 };
 use crate::types::{codec_from_u8, codec_to_u8, error_to_json};
-use crate::validate::{validate_and_extract_file_sync, verify_file_sha256};
+use crate::validate::{
+    validate_and_extract_bytes_sync, validate_and_extract_file_sync, verify_file_sha256,
+};
 
 /// Opaque runtime handle exposed to C/C++.
 pub struct RnxRuntimeHandle(Arc<RuntimeState>);
@@ -611,6 +613,186 @@ pub unsafe extern "C" fn rnx_validate_and_extract_file_async(
         }
     }))
     .unwrap_or(false)
+}
+
+/// Validates an in-memory `.zip` byte slice and extracts it to `dest_dir` on a dedicated Rust
+/// worker thread.
+///
+/// # Safety
+///
+/// Input bytes and strings are copied before returning. `user_data` must remain valid until
+/// `on_complete` finishes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_validate_and_extract_bytes_async(
+    zip_ptr: *const u8,
+    zip_len: usize,
+    staging_root: *const c_char,
+    dest_dir: *const c_char,
+    options_json: *const c_char,
+    abort_handle: *const RnxAbortHandle,
+    on_event: RnxValidationEventCallback,
+    on_complete: RnxJsonCompletionCallback,
+    user_data: *mut c_void,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let ud = SendPtr(user_data);
+        // SAFETY: Caller guarantees valid pointers for copying before return.
+        let zip_bytes = match unsafe { read_optional_bytes(zip_ptr, zip_len, "zip_ptr") } {
+            Ok(b) => b,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let staging = match unsafe { read_c_str(staging_root, "staging_root") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let dest = match unsafe { read_c_str(dest_dir, "dest_dir") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let opts = match unsafe { read_c_str(options_json, "options_json") } {
+            Ok(s) => s,
+            Err(err) => {
+                invoke_json_completion(on_complete, ud, Err(err));
+                return false;
+            }
+        };
+        let abort = clone_abort_handle(abort_handle);
+
+        let spawned = thread::Builder::new()
+            .name("rnx-validate-worker".to_owned())
+            .spawn(move || {
+                let res = catch_unwind(AssertUnwindSafe(|| {
+                    validate_and_extract_bytes_sync(
+                        &zip_bytes,
+                        &staging,
+                        &dest,
+                        &opts,
+                        &abort,
+                        |json| {
+                            let Some(cb) = on_event else {
+                                return true;
+                            };
+                            let Ok(cstr) = CString::new(json) else {
+                                return true;
+                            };
+                            // SAFETY: Callback and `user_data` remain valid until `on_complete`.
+                            unsafe { cb(cstr.as_ptr(), ud.as_ptr()) }
+                        },
+                    )
+                }))
+                .unwrap_or_else(|_| {
+                    Err(RnxError::new(
+                        ErrorCode::InternalError,
+                        "Unexpected panic in validation worker thread",
+                    ))
+                });
+                invoke_json_completion(on_complete, ud, res);
+            });
+        match spawned {
+            Ok(_) => true,
+            Err(err) => {
+                invoke_json_completion(
+                    on_complete,
+                    ud,
+                    Err(RnxError::new(
+                        ErrorCode::InternalError,
+                        format!("Failed to spawn validation worker thread: {err}"),
+                    )),
+                );
+                false
+            }
+        }
+    }))
+    .unwrap_or(false)
+}
+
+/// Promotes a previously staged directory strictly inside `<sandbox_root>/staging` into an
+/// active immutable extension slot and atomically updates `registry.json`.
+///
+/// # Safety
+///
+/// All non-null pointers must remain valid for the duration of this call. `runtime` and `source`
+/// may be NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_commit_staged(
+    sandbox_root: *const c_char,
+    runtime: *mut RnxRuntimeHandle,
+    staged_dir: *const c_char,
+    summary_json: *const c_char,
+    source: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let staged = match unsafe { read_c_str(staged_dir, "staged_dir") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let summary = match unsafe { read_c_str(summary_json, "summary_json") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let src = if source.is_null() {
+            None
+        } else {
+            // SAFETY: Caller guarantees valid string when non-null.
+            match unsafe { read_c_str(source, "source") } {
+                Ok(s) => Some(s),
+                Err(err) => return json_err(&err),
+            }
+        };
+        let rt_ref = if runtime.is_null() {
+            None
+        } else {
+            // SAFETY: Caller guarantees non-null `runtime` is live.
+            Some(unsafe { (*runtime).0.as_ref() })
+        };
+        match commit_staged(&root, rt_ref, &staged, &summary, src.as_deref()) {
+            Ok(json) => json_ok(json),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
+}
+
+/// Removes a staged directory strictly inside `<sandbox_root>/staging`. Idempotent when absent.
+///
+/// # Safety
+///
+/// Both string pointers must be valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rnx_storage_cleanup_staged(
+    sandbox_root: *const c_char,
+    staged_dir: *const c_char,
+) -> RnxJsonResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller guarantees valid string pointers.
+        let root = match unsafe { read_c_str(sandbox_root, "sandbox_root") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        let staged = match unsafe { read_c_str(staged_dir, "staged_dir") } {
+            Ok(s) => s,
+            Err(err) => return json_err(&err),
+        };
+        match cleanup_staged(&root, &staged) {
+            Ok(()) => json_ok("{}".to_owned()),
+            Err(err) => json_err(&err),
+        }
+    }))
+    .unwrap_or_else(|_| json_panic())
 }
 
 /// Streams a file from disk and verifies its SHA-256 digest and optional exact byte length.

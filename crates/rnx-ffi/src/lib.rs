@@ -30,7 +30,10 @@ mod tests {
     use super::core_version;
     use super::runtime::RuntimeState;
     use super::types::normalize_file_path;
-    use super::validate::{bytes_to_hex_lower, validate_and_extract_file_sync, verify_file_sha256};
+    use super::validate::{
+        bytes_to_hex_lower, validate_and_extract_bytes_sync, validate_and_extract_file_sync,
+        verify_file_sha256,
+    };
     use sha2::{Digest, Sha256};
 
     fn unique_temp_dir(label: &str) -> PathBuf {
@@ -128,6 +131,37 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code(), ErrorCode::OperationAborted);
         assert!(!dest_abort.exists());
+        assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
+
+        // Byte-based validation happy path and mid-stream abort cleanup.
+        let bytes_dest = dir.join("installed-bytes");
+        let bytes_summary = validate_and_extract_bytes_sync(
+            &ext.zip_bytes,
+            staging.to_str().unwrap(),
+            bytes_dest.to_str().unwrap(),
+            opts,
+            &AbortHandle::new(),
+            |_| true,
+        )
+        .expect("validate bytes ok");
+        assert!(bytes_summary.contains("\"com.example.ffi\""));
+        assert_eq!(
+            fs::read(bytes_dest.join("assets/hi.txt")).unwrap(),
+            b"hello world"
+        );
+
+        let bytes_abort_dest = dir.join("aborted-bytes");
+        let bytes_err = validate_and_extract_bytes_sync(
+            &ext.zip_bytes,
+            staging.to_str().unwrap(),
+            bytes_abort_dest.to_str().unwrap(),
+            opts,
+            &AbortHandle::new(),
+            |json| !json.contains("\"type\":\"entry\""),
+        )
+        .unwrap_err();
+        assert_eq!(bytes_err.code(), ErrorCode::OperationAborted);
+        assert!(!bytes_abort_dest.exists());
         assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
 
         let _ = fs::remove_dir_all(&dir);

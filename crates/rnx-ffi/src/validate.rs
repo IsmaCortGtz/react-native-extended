@@ -1,7 +1,7 @@
 //! Streaming disk validation and SHA-256 verification helpers.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 
 use rnx_core::callbacks::{
     AbortHandle, EntryEvent, ProgressEvent, SuspiciousWarning, ValidationCallbacks,
@@ -97,10 +97,6 @@ where
     F: FnMut(&str) -> bool,
 {
     let zip_fs_path = normalize_file_path(zip_path)?;
-    let staging_fs_path = normalize_file_path(staging_root)?;
-    let dest_fs_path = normalize_file_path(dest_dir)?;
-    let options = parse_validation_options(options_json)?;
-
     let file = File::open(&zip_fs_path).map_err(|err| {
         RnxError::new(
             ErrorCode::StorageIoError,
@@ -113,9 +109,59 @@ where
         .with_detail("reason", err.to_string())
     })?;
 
+    validate_and_extract_reader_sync(file, staging_root, dest_dir, options_json, abort, on_event)
+}
+
+/// Validates all security/integrity/signature rules for an in-memory `.zip` byte slice and
+/// atomically commits the extracted entries to `dest_dir` via `staging_root`.
+///
+/// Returning `false` from `on_event` triggers immediate cooperative cancellation via `abort`
+/// and removes all partial files under `staging_root`.
+///
+/// # Errors
+///
+/// Returns an [`RnxError`] on invalid paths/options, validation failure, abort, or I/O error.
+pub fn validate_and_extract_bytes_sync<F>(
+    zip_bytes: &[u8],
+    staging_root: &str,
+    dest_dir: &str,
+    options_json: &str,
+    abort: &AbortHandle,
+    on_event: F,
+) -> Result<String, RnxError>
+where
+    F: FnMut(&str) -> bool,
+{
+    let cursor = Cursor::new(zip_bytes);
+    validate_and_extract_reader_sync(
+        cursor,
+        staging_root,
+        dest_dir,
+        options_json,
+        abort,
+        on_event,
+    )
+}
+
+fn validate_and_extract_reader_sync<R, F>(
+    reader: R,
+    staging_root: &str,
+    dest_dir: &str,
+    options_json: &str,
+    abort: &AbortHandle,
+    on_event: F,
+) -> Result<String, RnxError>
+where
+    R: Read + Seek,
+    F: FnMut(&str) -> bool,
+{
+    let staging_fs_path = normalize_file_path(staging_root)?;
+    let dest_fs_path = normalize_file_path(dest_dir)?;
+    let options = parse_validation_options(options_json)?;
+
     let mut callbacks = CallbackForwarder { on_event };
     let validated = validate_and_extract_to_dir_with_callbacks(
-        file,
+        reader,
         &staging_fs_path,
         &dest_fs_path,
         &options,

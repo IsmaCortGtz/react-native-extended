@@ -161,24 +161,142 @@ where
         )
     })?;
 
+    commit_extracted_slot(&root, None, &temp_dest, summary, source)
+}
+
+/// Promotes an already-extracted staging directory strictly inside `<sandbox_root>/staging`
+/// into an immutable active extension slot and updates `registry.json` atomically.
+///
+/// On failure, `staged_dir` (or the partially promoted slot) is removed so nothing leaks.
+///
+/// # Errors
+///
+/// Returns [`ErrorCode::ConfigInvalid`] if `staged_dir` escapes `<sandbox_root>/staging` or any
+/// storage/serialization [`RnxError`].
+pub fn commit_staged(
+    sandbox_root: &str,
+    runtime: Option<&RuntimeState>,
+    staged_dir: &str,
+    summary_json: &str,
+    source: Option<&str>,
+) -> Result<String, RnxError> {
+    let root = normalize_file_path(sandbox_root)?;
+    let staged_input = normalize_file_path(staged_dir)?;
+    let checked_staged = ensure_within_staging(&root, &staged_input)?;
+
+    let summary: ValidationSummaryInput = serde_json::from_str(summary_json).map_err(|err| {
+        let _ = fs::remove_dir_all(&checked_staged);
+        RnxError::new(
+            ErrorCode::ConfigInvalid,
+            format!("Failed to parse staged validation summary: {err}"),
+        )
+        .with_detail("field", "summaryJson")
+        .with_detail("reason", err.to_string())
+    })?;
+
+    if !checked_staged.is_dir() {
+        return Err(RnxError::new(
+            ErrorCode::StorageIoError,
+            format!(
+                "Staged directory '{}' does not exist",
+                checked_staged.display()
+            ),
+        )
+        .with_detail("path", checked_staged.display().to_string()));
+    }
+
+    commit_extracted_slot(&root, runtime, &checked_staged, summary, source)
+}
+
+/// Removes a staged directory strictly inside `<sandbox_root>/staging`.
+/// Idempotent when `staged_dir` has already been removed or promoted.
+///
+/// # Errors
+///
+/// Returns [`ErrorCode::ConfigInvalid`] if `staged_dir` escapes `<sandbox_root>/staging` or
+/// [`ErrorCode::StorageIoError`] if deletion fails.
+pub fn cleanup_staged(sandbox_root: &str, staged_dir: &str) -> Result<(), RnxError> {
+    let root = normalize_file_path(sandbox_root)?;
+    let staged_input = normalize_file_path(staged_dir)?;
+    let checked_staged = ensure_within_staging(&root, &staged_input)?;
+
+    if checked_staged.exists() {
+        fs::remove_dir_all(&checked_staged)
+            .map_err(|err| io_error("cleanup staged dir", &checked_staged, &err))?;
+    }
+    Ok(())
+}
+
+fn ensure_within_staging(sandbox_root: &Path, staged_dir: &Path) -> Result<PathBuf, RnxError> {
+    use std::path::Component;
+
+    let staging_root = sandbox_root.join(STAGING_DIR);
+
+    let reject = |reason: &str| {
+        RnxError::new(
+            ErrorCode::ConfigInvalid,
+            format!(
+                "Staged directory '{}' is outside sandbox staging root '{}': {reason}",
+                staged_dir.display(),
+                staging_root.display()
+            ),
+        )
+        .with_detail("field", "stagedDir")
+        .with_detail("reason", reason)
+    };
+
+    if staged_dir
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(reject("parent directory traversal is not allowed"));
+    }
+
+    if !staged_dir.starts_with(&staging_root) || staged_dir == staging_root {
+        return Err(reject("must be a subdirectory of <sandboxRoot>/staging"));
+    }
+
+    if staged_dir.exists() {
+        let canonical_staging = fs::canonicalize(&staging_root)
+            .map_err(|err| io_error("canonicalize staging root", &staging_root, &err))?;
+        let canonical_staged = fs::canonicalize(staged_dir)
+            .map_err(|err| io_error("canonicalize staged dir", staged_dir, &err))?;
+        if !canonical_staged.starts_with(&canonical_staging)
+            || canonical_staged == canonical_staging
+        {
+            return Err(reject("canonical path escapes <sandboxRoot>/staging"));
+        }
+        return Ok(canonical_staged);
+    }
+
+    Ok(staged_dir.to_path_buf())
+}
+
+fn commit_extracted_slot(
+    root: &Path,
+    runtime: Option<&RuntimeState>,
+    staged_dir: &Path,
+    summary: ValidationSummaryInput,
+    source: Option<&str>,
+) -> Result<String, RnxError> {
     let ext_id = summary.manifest.id.clone();
-    let ext_dir = extension_dir(&root, &ext_id);
+    let ext_dir = extension_dir(root, &ext_id);
     if let Err(err) = fs::create_dir_all(&ext_dir) {
-        let _ = fs::remove_dir_all(&temp_dest);
+        let _ = fs::remove_dir_all(staged_dir);
         return Err(io_error("create extension dir", &ext_dir, &err));
     }
 
     let final_slot = next_slot_name(&summary.manifest.version);
     let final_dest = ext_dir.join(&final_slot);
-    if let Err(err) = fs::rename(&temp_dest, &final_dest) {
-        let _ = fs::remove_dir_all(&temp_dest);
+    if let Err(err) = fs::rename(staged_dir, &final_dest) {
+        let _ = fs::remove_dir_all(staged_dir);
         return Err(io_error("promote extension slot", &final_dest, &err));
     }
 
     let now = now_iso8601_utc();
     let (record, old_slot) = {
         let _guard = REGISTRY_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut registry = match load_registry(&root) {
+        let mut registry = match load_registry(root) {
             Ok(map) => map,
             Err(err) => {
                 let _ = fs::remove_dir_all(&final_dest);
@@ -211,18 +329,21 @@ where
             source: source.filter(|s| !s.is_empty()).map(str::to_owned),
         };
 
-        registry.insert(ext_id, record.clone());
-        if let Err(err) = save_registry(&root, &registry) {
+        registry.insert(ext_id.clone(), record.clone());
+        if let Err(err) = save_registry(root, &registry) {
             let _ = fs::remove_dir_all(&final_dest);
             return Err(err);
         }
         (record, old_slot)
     };
 
-    if let Some(prev_slot) = old_slot
-        && prev_slot != record.active_slot
-    {
-        let _ = fs::remove_dir_all(ext_dir.join(prev_slot));
+    if let Some(prev_slot) = old_slot {
+        if let Some(rt) = runtime {
+            rt.invalidate_extension(&ext_id);
+        }
+        if prev_slot != record.active_slot {
+            let _ = fs::remove_dir_all(ext_dir.join(prev_slot));
+        }
     }
 
     serde_json::to_string(&record).map_err(|err| {
@@ -1104,6 +1225,120 @@ mod tests {
             "null"
         );
         assert!(!extension_dir(&sandbox, "com.example.box").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn commits_and_cleans_up_staged_dirs_with_path_guard() {
+        let dir = temp_dir("staged");
+        let sandbox = dir.join("sandbox");
+        let staging = sandbox.join(STAGING_DIR);
+        fs::create_dir_all(&staging).expect("create staging");
+
+        let v1 = ExtensionFixtureBuilder::new("com.example.staged", "1.0.0")
+            .name("Staged v1")
+            .add_asset("assets/hi.txt", b"staged-v1".to_vec(), Some("text/plain"))
+            .build();
+
+        // Stage v1 from bytes and commit without re-extracting.
+        let staged_v1 = staging.join("stage-1");
+        let summary_v1 = crate::validate::validate_and_extract_bytes_sync(
+            &v1.zip_bytes,
+            staging.to_str().unwrap(),
+            staged_v1.to_str().unwrap(),
+            r#"{"appVersion":"1.0.0"}"#,
+            &AbortHandle::new(),
+            |_| true,
+        )
+        .expect("stage v1");
+        assert!(staged_v1.is_dir());
+
+        let rt = RuntimeState::new();
+        let rec1_json = commit_staged(
+            sandbox.to_str().unwrap(),
+            Some(&rt),
+            staged_v1.to_str().unwrap(),
+            &summary_v1,
+            Some("bytes://v1"),
+        )
+        .expect("commit v1");
+        let rec1: InstalledExtensionRecord = serde_json::from_str(&rec1_json).expect("rec1");
+        assert_eq!(rec1.version, "1.0.0");
+        assert!(!staged_v1.exists());
+        assert_eq!(
+            read_extension_file(
+                sandbox.to_str().unwrap(),
+                "com.example.staged",
+                "assets/hi.txt",
+                "asset",
+                VerifyOnLoad::All,
+            )
+            .unwrap(),
+            b"staged-v1"
+        );
+
+        // Upgrade v2 via commit_staged replaces old slot cleanly.
+        let old_slot_dir = extension_dir(&sandbox, "com.example.staged").join(&rec1.active_slot);
+        let v2 = ExtensionFixtureBuilder::new("com.example.staged", "2.0.0")
+            .name("Staged v2")
+            .add_asset("assets/hi.txt", b"staged-v2".to_vec(), Some("text/plain"))
+            .build();
+        let staged_v2 = staging.join("stage-2");
+        let summary_v2 = crate::validate::validate_and_extract_bytes_sync(
+            &v2.zip_bytes,
+            staging.to_str().unwrap(),
+            staged_v2.to_str().unwrap(),
+            r#"{"appVersion":"1.0.0"}"#,
+            &AbortHandle::new(),
+            |_| true,
+        )
+        .expect("stage v2");
+        let rec2_json = commit_staged(
+            sandbox.to_str().unwrap(),
+            Some(&rt),
+            staged_v2.to_str().unwrap(),
+            &summary_v2,
+            Some("bytes://v2"),
+        )
+        .expect("commit v2");
+        let rec2: InstalledExtensionRecord = serde_json::from_str(&rec2_json).expect("rec2");
+        assert_eq!(rec2.version, "2.0.0");
+        assert!(!staged_v2.exists());
+        assert!(!old_slot_dir.exists());
+
+        // Cleanup removes an existing staged dir and is idempotent when already gone.
+        let staged_drop = staging.join("stage-drop");
+        fs::create_dir_all(&staged_drop).expect("create drop dir");
+        fs::write(staged_drop.join("tmp.bin"), b"junk").expect("write junk");
+        cleanup_staged(sandbox.to_str().unwrap(), staged_drop.to_str().unwrap()).expect("cleanup");
+        assert!(!staged_drop.exists());
+        cleanup_staged(sandbox.to_str().unwrap(), staged_drop.to_str().unwrap())
+            .expect("cleanup idempotent");
+
+        // Rejects paths escaping <sandbox>/staging or staging root itself.
+        let outside = dir.join("outside");
+        fs::create_dir_all(&outside).expect("outside");
+        assert_eq!(
+            cleanup_staged(sandbox.to_str().unwrap(), outside.to_str().unwrap())
+                .unwrap_err()
+                .code(),
+            ErrorCode::ConfigInvalid
+        );
+        assert_eq!(
+            cleanup_staged(sandbox.to_str().unwrap(), staging.to_str().unwrap())
+                .unwrap_err()
+                .code(),
+            ErrorCode::ConfigInvalid
+        );
+        let traversal = staging.join("../outside");
+        assert_eq!(
+            cleanup_staged(sandbox.to_str().unwrap(), traversal.to_str().unwrap())
+                .unwrap_err()
+                .code(),
+            ErrorCode::ConfigInvalid
+        );
+        assert!(outside.exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
