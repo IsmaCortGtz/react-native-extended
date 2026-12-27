@@ -3,16 +3,16 @@
 Compact snapshot for cold-start and cross-agent/model handoffs. Update at the start and end of every session.
 
 - **Last updated**: `2026-12-26`
-- **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`)
-- **Current phase**: Phase 5 — Lifecycle, Repository Protocol, Profiles, and DX (`pending`)
-- **Active plan progress**: `24/28 steps`
-- **In progress (`in_progress`)**: None (Phase 4 completed)
+- **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`) — `done`
+- **Current phase**: All phases complete (`Phase 0`–`Phase 5` done)
+- **Active plan progress**: `28/28 steps`
+- **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Start `0001/P5.1`: `ExtensionManager` and `ExtensionRegistry` (duplicate detection, atomic upgrades with rollback, anti-downgrade, permission upgrade diffs, `enable`/`disable`/`uninstall`).
-2. Follow with `0001/P5.2`: `RepositoryClient` (`{{app}}`, `{{library}}`, `{{platform}}`, `{{appId}}`, custom templates, streaming downloads with pre-flight limits).
+1. Optional follow-up plan: run real Android/iOS device/emulator verification using `examples/rn-app/` after installing Android Rust targets and running CI on macOS.
+2. Optional follow-up plan: update `README.md` early-development notice, prepare package publishing (`npm` / `crates.io`), and configure release automation.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

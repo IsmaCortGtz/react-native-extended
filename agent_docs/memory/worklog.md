@@ -4,6 +4,15 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Phase 5 and Plan 0001 (lifecycle, repositories, presets, CLI, CI)
+- **Summary**:
+  - `0001/P5.1` (`6615b6b`): added `semver.ts`, `registry.ts` (`ExtensionRegistry`, permission diffing, anti-downgrade, TOFU pinning continuity), `manager.ts` (`ExtensionManager` two-phase stage/commit/rollback lifecycle), `adapters.ts` (`createWebRuntimeAdapter`, `createNativeRuntimeAdapter`), `WebExtensionRuntime.validateBytes`, and `test/core/manager.test.mjs`.
+  - `0001/P5.2` (`481f852`): added `sha256.ts` (Web Crypto + pure-TS FIPS 180-4 fallback), `repository.ts` (`RepositoryClient`, `expandUrlTemplate`, strict `repository.schema.json` validation, streaming download size/SHA-256 checks, multi-repo `list`/`search`/`checkUpdates`), wired repository methods onto `ExtensionManager`, and added mock HTTP server tests in `test/core/repository.test.mjs`.
+  - `0001/P5.3` (`090da3f`): added `presets.ts` matching `docs/spec/presets.md` byte-for-byte with 4-level override precedence (`preset < global < per-extension < per-call`) and strict `CONFIG_INVALID` invariants; exposed unified public TS API from `packages/react-native-extended/src/index.ts`; added `test/core/presets.test.mjs`.
+  - `0001/P5.4` (`1046acd`): installed `@types/node` in `packages/cli` (added `"types": ["node"]` in `tsconfig.json`), implemented `rnx` CLI (`bin/rnx.mjs`, `src/{zip,crypto,templates,commands,cli,index}.ts`) supporting `init`, `keygen`, `pack`, `sign`, `verify` with Rust and AssemblyScript templates, verified full interop against real `rnx-wasm` (`rnx-core`) validator & `ResumableWasmRuntime` in `packages/cli/test/cli.test.mjs`, and added `.github/workflows/ci.yml` (Rust/TS, Web browser, Android, and iOS jobs).
+- **Verification**: `pnpm format && pnpm rust:fmt && pnpm check && pnpm test && pnpm test:ffi && pnpm wasm:smoke && pnpm test:web` passed with 0 warnings and 0 errors (`rnx-core` 30+8+8, `rnx-ffi` 6, `rnx-wasm` 3, `rnx-test-utils` 6, `react-native-extended` `test:core` 8/8 + `test:native` 1/1, `cli` 1/1 with `rnx-wasm` interop, `c_ffi_host PASS`, `bridge_test PASS`, Chrome Web suite 6/6).
+- **Next step**: Plan `0001` complete (`28/28`). Optional next steps: device/emulator QA with `examples/rn-app/` and release prep.
+
 ## 2026-12-26 — Completed Phase 4 (rnx-ffi, CxxTurboModule/JSI, native sandbox, packaging)
 - **Summary**:
   - `0001/P4.1` (`34293ac`): built safe C ABI in `crates/rnx-ffi` (`include/rnx_ffi.h`, `types.rs`, `validate.rs`, `runtime.rs`, `ffi.rs`) with `#[unsafe(no_mangle)]`, unwind guards, `unsafe` strictly scoped to `ffi.rs`, `file://` URI streaming validation, cooperative abort, SHA-256 verification, and background-thread resumable `wasmi` execution; verified via Rust tests and strict C11 host test `crates/rnx-ffi/tests/c_ffi_host.c`.

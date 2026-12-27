@@ -1,8 +1,8 @@
 # Plan 0001 — Core Architecture & MVP
 
 - **ID**: `0001`
-- **Status**: `in_progress`
-- **Progress**: `24/28 steps`
+- **Status**: `done`
+- **Progress**: `28/28 steps`
 - **Last updated**: `2026-12-26`
 - **Related ADRs**: `ADR-001` through `ADR-010`
 - **Open questions**: None
@@ -79,13 +79,13 @@ Build the cross-platform `react-native-extended` library (iOS, Android with New 
 - [x] `P4.4`: Cross-compilation and native packaging scripts (Gradle/Android `.so` ABIs and Podspec/iOS `.xcframework`) plus a minimal example app for device/emulator verification.
   - **Verification criteria**: Reproducible scripts ready for local/CI builds and example app configured.
 
-## Phase 5 — Lifecycle, Repository Protocol, Profiles, and DX (`0/4`)
+## Phase 5 — Lifecycle, Repository Protocol, Profiles, and DX (`4/4`)
 
-- [ ] `P5.1`: `ExtensionManager` and `ExtensionRegistry` (tracking by `id`, duplicates, atomic upgrades with rollback, anti-downgrade protection, new-permission alerts on upgrade, `enable`/`disable`/`uninstall`).
+- [x] `P5.1`: `ExtensionManager` and `ExtensionRegistry` (tracking by `id`, duplicates, atomic upgrades with rollback, anti-downgrade protection, new-permission alerts on upgrade, `enable`/`disable`/`uninstall`).
   - **Verification criteria**: Tests cover duplicate install, upgrade rollback, downgrade rejection, and permission diffs.
-- [ ] `P5.2`: `RepositoryClient` (URL templates `{{app}}`, `{{library}}`, `{{platform}}`, `{{appId}}`, custom; streaming download with pre-flight limits; `list()`, `search()`, `checkUpdates()`, `installFromRepository()`, multi-repository).
+- [x] `P5.2`: `RepositoryClient` (URL templates `{{app}}`, `{{library}}`, `{{platform}}`, `{{appId}}`, custom; streaming download with pre-flight limits; `list()`, `search()`, `checkUpdates()`, `installFromRepository()`, multi-repository).
   - **Verification criteria**: Mock-server tests verify variable expansion, filtering, update detection, and download limits.
-- [ ] `P5.3`: Configuration profiles/presets (`balanced`, `assetHeavy`, `dataIntensive`, `computeHeavy`, `strict`) with global, per-extension, and per-call overrides plus ergonomic typed public TS API.
+- [x] `P5.3`: Configuration profiles/presets (`balanced`, `assetHeavy`, `dataIntensive`, `computeHeavy`, `strict`) with global, per-extension, and per-call overrides plus ergonomic typed public TS API.
   - **Verification criteria**: `pnpm typecheck`, `pnpm lint`, and profile resolution/merging unit tests pass.
-- [ ] `P5.4`: CLI (`packages/cli`: `init`, `pack`, `sign`, `verify`) + extension templates (Rust and AssemblyScript) + CI workflows (Rust tests, Web tests, Android and iOS builds).
+- [x] `P5.4`: CLI (`packages/cli`: `init`, `pack`, `sign`, `verify`) + extension templates (Rust and AssemblyScript) + CI workflows (Rust tests, Web tests, Android and iOS builds).
   - **Verification criteria**: End-to-end `init -> pack -> sign -> verify` flow produces a valid `.zip` installable by core tests.
