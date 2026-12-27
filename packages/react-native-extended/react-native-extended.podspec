@@ -17,7 +17,7 @@ Pod::Spec.new do |s|
   s.vendored_frameworks = "ios/Frameworks/RnxFfi.xcframework"
 
   s.pod_target_xcconfig = {
-    "CLANG_CXX_LANGUAGE_STANDARD" => "c++17",
+    "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "OTHER_CPLUSPLUSFLAGS" => "$(inherited) -DRNX_REACT_NATIVE_JSI=1",
     "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/cpp\" \"$(PODS_TARGET_SRCROOT)/cpp/include\"",
   }

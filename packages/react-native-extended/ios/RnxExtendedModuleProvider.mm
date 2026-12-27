@@ -2,7 +2,24 @@
 
 #import "../cpp/RnxExtendedTurboModule.h"
 
+#if __has_include(<ReactCommon/CxxTurboModuleUtils.h>)
+#import <ReactCommon/CxxTurboModuleUtils.h>
+#define RNX_HAS_CXX_TURBOMODULE_UTILS 1
+#else
+#define RNX_HAS_CXX_TURBOMODULE_UTILS 0
+#endif
+
 @implementation RnxExtendedModuleProvider
+
+#if RNX_HAS_CXX_TURBOMODULE_UTILS
++ (void)load {
+  facebook::react::registerCxxModuleToGlobalModuleMap(
+      std::string(rnx::RnxExtendedTurboModule::kModuleName),
+      [](std::shared_ptr<facebook::react::CallInvoker> jsInvoker) {
+        return [RnxExtendedModuleProvider createTurboModuleWithJSInvoker:std::move(jsInvoker)];
+      });
+}
+#endif
 
 + (NSString *)defaultSandboxRoot {
   NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(

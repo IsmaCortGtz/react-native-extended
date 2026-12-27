@@ -66,3 +66,9 @@ class RnxExtendedTurboModule : public facebook::react::TurboModule {
 #endif // RNX_HAS_RN_TURBOMODULE
 
 } // namespace rnx
+
+#if RNX_HAS_RN_TURBOMODULE
+namespace facebook::react {
+using RnxExtendedTurboModule = ::rnx::RnxExtendedTurboModule;
+} // namespace facebook::react
+#endif // RNX_HAS_RN_TURBOMODULE

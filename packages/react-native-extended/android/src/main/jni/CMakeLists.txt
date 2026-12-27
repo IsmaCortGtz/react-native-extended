@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(rnx_extended_cxxmodule LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(RNX_PACKAGE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
@@ -23,6 +23,8 @@ add_library(rnx_extended_cxxmodule SHARED
   "${RNX_CPP_DIR}/RnxExtendedBridge.cpp"
   "${RNX_CPP_DIR}/RnxExtendedTurboModule.cpp"
 )
+
+target_compile_features(rnx_extended_cxxmodule PRIVATE cxx_std_20)
 
 target_include_directories(rnx_extended_cxxmodule PUBLIC
   "${RNX_CPP_DIR}"

@@ -108,13 +108,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "codegenConfig": {
-    "name": "RnxExtendedSpec",
-    "type": "modules",
-    "jsSrcsDir": "codegen",
-    "android": {
-      "javaPackageName": "com.rnxextended"
-    }
   }
 }

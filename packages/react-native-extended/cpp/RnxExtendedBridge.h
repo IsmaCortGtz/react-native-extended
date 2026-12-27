@@ -47,7 +47,7 @@ using HostCallHandler = std::function<void(
 using InvokeCompletionHandler = std::function<void(InvokeOutcome outcome)>;
 
 /**
- * Pure C++17 RAII wrapper over `rnx_ffi.h` with zero React Native header dependency.
+ * Pure C++20 RAII wrapper over `rnx_ffi.h` with zero React Native header dependency.
  * Safe to invoke from the JS thread: validation and WASM execution always run on
  * dedicated Rust worker threads and never block the caller.
  */
