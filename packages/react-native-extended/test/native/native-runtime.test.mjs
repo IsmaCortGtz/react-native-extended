@@ -507,13 +507,13 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
   const mock = createMockNativeModule();
   const runtime = new NativeExtensionRuntime({
     appVersion: "2.3.4",
-    libraryVersion: "0.2.1",
+    libraryVersion: "0.2.2",
     nativeModule: mock.mod,
   });
   const adapter = createNativeRuntimeAdapter(runtime, "android");
   const manager = new ExtensionManager({
     appVersion: "2.3.4",
-    libraryVersion: "0.2.1",
+    libraryVersion: "0.2.2",
     adapter,
     signaturePolicy: { policy: "optional" },
   });
@@ -527,7 +527,7 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
     (err) => err instanceof RnxError && err.code === "OPERATION_ABORTED",
   );
   assert.equal(mock.stageCalls[0].options.appVersion, "2.3.4");
-  assert.equal(mock.stageCalls[0].options.libraryVersion, "0.2.1");
+  assert.equal(mock.stageCalls[0].options.libraryVersion, "0.2.2");
 
   // 2. onBeforeCommit returning false rolls back staged dir via storageCleanupStaged.
   const events = [];
@@ -559,7 +559,7 @@ test("createNativeRuntimeAdapter forwards appVersion/libraryVersion, callbacks, 
   assert.equal(upgraded.id, "com.example.demo");
   assert.equal(mock.stageCalls.at(-1).kind, "bytes");
   assert.equal(mock.stageCalls.at(-1).options.appVersion, "2.3.4");
-  assert.equal(mock.stageCalls.at(-1).options.libraryVersion, "0.2.1");
+  assert.equal(mock.stageCalls.at(-1).options.libraryVersion, "0.2.2");
   assert.equal(mock.committedDirs.length, 2);
 
   manager.dispose();
@@ -581,41 +581,39 @@ test("CommonJS build loads cleanly via require()", () => {
   assert.equal(typeof webPkg.WebWorkerPool, "function");
 });
 
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+}
+
+function walkGraph(baseDir, entryFile, specifierRegex) {
+  const visited = new Set();
+  const queue = [entryFile];
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (visited.has(file)) {
+      continue;
+    }
+    visited.add(file);
+    const rel = path.relative(baseDir, file).replaceAll(path.sep, "/");
+    assert.equal(rel.startsWith("web/"), false, `Root entrypoint reached Web-only module '${rel}'`);
+    const content = stripComments(fs.readFileSync(file, "utf8"));
+    assert.equal(
+      /\bimport\s*\(/.test(content),
+      false,
+      `Root entrypoint module '${rel}' contains a dynamic import()`,
+    );
+    for (const match of content.matchAll(specifierRegex)) {
+      const spec = match[1];
+      const next = path.resolve(path.dirname(file), spec);
+      assert.equal(fs.existsSync(next), true, `Missing resolved module '${spec}' from '${rel}'`);
+      queue.push(next);
+    }
+  }
+  return visited.size;
+}
+
 test("root entrypoint graph excludes web runtime and dynamic imports (Metro compatibility)", async () => {
   const distRoot = path.resolve(import.meta.dirname, "../../dist");
-  const stripComments = (source) =>
-    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-
-  const walkGraph = (baseDir, entryFile, specifierRegex) => {
-    const visited = new Set();
-    const queue = [entryFile];
-    while (queue.length > 0) {
-      const file = queue.pop();
-      if (visited.has(file)) {
-        continue;
-      }
-      visited.add(file);
-      const rel = path.relative(baseDir, file).replaceAll(path.sep, "/");
-      assert.equal(
-        rel.startsWith("web/"),
-        false,
-        `Root entrypoint reached Web-only module '${rel}'`,
-      );
-      const content = stripComments(fs.readFileSync(file, "utf8"));
-      assert.equal(
-        /\bimport\s*\(/.test(content),
-        false,
-        `Root entrypoint module '${rel}' contains a dynamic import()`,
-      );
-      for (const match of content.matchAll(specifierRegex)) {
-        const spec = match[1];
-        const next = path.resolve(path.dirname(file), spec);
-        assert.equal(fs.existsSync(next), true, `Missing resolved module '${spec}' from '${rel}'`);
-        queue.push(next);
-      }
-    }
-    return visited.size;
-  };
 
   const esmDir = path.join(distRoot, "esm");
   const esmCount = walkGraph(

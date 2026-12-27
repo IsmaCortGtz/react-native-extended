@@ -165,7 +165,7 @@ export class ExtensionManager {
 
   constructor(options: ExtensionManagerOptions) {
     this.appVersion = options.appVersion;
-    this.libraryVersion = options.libraryVersion ?? "0.2.1";
+    this.libraryVersion = options.libraryVersion ?? "0.2.2";
     this.appId = options.appId ?? "app";
     this.adapter = options.adapter;
     this.registry = new ExtensionRegistry(options.adapter.storage);

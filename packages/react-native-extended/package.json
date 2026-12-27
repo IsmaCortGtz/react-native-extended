@@ -1,6 +1,6 @@
 {
   "name": "react-native-extended",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Sandboxed .zip extensions with SHA-256 verified assets, Ed25519 signing, and isolated WebAssembly functions for iOS, Android, and react-native-web.",
   "keywords": [
     "ed25519",

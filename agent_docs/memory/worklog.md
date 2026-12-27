@@ -4,6 +4,14 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Prepared patch `v0.2.2` (remove `web` barrel re-export for Metro compatibility)
+- **Summary**:
+  - Removed `import * as web from "./web/index.js"` / `web` re-export from `packages/react-native-extended/src/index.ts` so Metro on iOS/Android never traverses `web/runtime.js` dynamic `import(/* @vite-ignore */ jsUrl)`.
+  - Updated `README.md`, `docs/guide/getting-started.md`, `docs/guide/setup-web.md`, and `docs/reference/api.md` to import `WebExtensionRuntime` from `"react-native-extended/web"`.
+  - Added Metro-compatibility graph test (ESM + CJS) and subpath assertions in `packages/react-native-extended/test/native/native-runtime.test.mjs`, plus `./web/` / `web` hygiene checks in `scripts/check-publish.mjs`.
+  - Bumped workspace crates and npm packages to `0.2.2` and rebuilt `rnx-wasm` to keep `coreVersion()` in sync.
+- **Next step**: Tag and push `v0.2.2` (`git tag -a v0.2.2 -m "Release v0.2.2" && git push origin main --follow-tags`) to trigger `.github/workflows/release.yml`.
+
 ## 2026-12-27 — Prepared patch `v0.2.1` (RN 0.89+ C++20, autolinking & duplicate Android build fixes)
 - **Summary**:
   - Upgraded native C++ standard from C++17 to C++20 across `android/src/main/jni/CMakeLists.txt` (with `cxx_std_20`), `react-native-extended.podspec`, and `scripts/test-ffi.mjs`.
