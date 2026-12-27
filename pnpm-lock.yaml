@@ -24,7 +24,11 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
-  packages/cli: {}
+  packages/cli:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
 
   packages/react-native-extended:
     dependencies:

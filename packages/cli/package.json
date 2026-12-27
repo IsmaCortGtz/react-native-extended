@@ -3,11 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "bin": {
+    "rnx": "./bin/rnx.mjs"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/cli.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
   }
 }
