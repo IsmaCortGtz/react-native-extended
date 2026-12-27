@@ -570,9 +570,73 @@ test("CommonJS build loads cleanly via require()", () => {
   const pkg = require("../../dist/cjs/index.js");
   assert.equal(typeof pkg.ExtensionManager, "function");
   assert.equal(typeof pkg.createNativeRuntimeAdapter, "function");
+  assert.equal(typeof pkg.createWebRuntimeAdapter, "function");
   assert.equal(typeof pkg.RnxError, "function");
   assert.equal(typeof pkg.native?.getNativeRnxModule, "function");
-  assert.equal(typeof pkg.web?.WebExtensionRuntime, "function");
+  assert.equal("web" in pkg, false);
+
+  const webPkg = require("../../dist/cjs/web/index.js");
+  assert.equal(typeof webPkg.WebExtensionRuntime, "function");
+  assert.equal(typeof webPkg.WebStorageBackend, "function");
+  assert.equal(typeof webPkg.WebWorkerPool, "function");
+});
+
+test("root entrypoint graph excludes web runtime and dynamic imports (Metro compatibility)", async () => {
+  const distRoot = path.resolve(import.meta.dirname, "../../dist");
+  const stripComments = (source) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+  const walkGraph = (baseDir, entryFile, specifierRegex) => {
+    const visited = new Set();
+    const queue = [entryFile];
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (visited.has(file)) {
+        continue;
+      }
+      visited.add(file);
+      const rel = path.relative(baseDir, file).replaceAll(path.sep, "/");
+      assert.equal(
+        rel.startsWith("web/"),
+        false,
+        `Root entrypoint reached Web-only module '${rel}'`,
+      );
+      const content = stripComments(fs.readFileSync(file, "utf8"));
+      assert.equal(
+        /\bimport\s*\(/.test(content),
+        false,
+        `Root entrypoint module '${rel}' contains a dynamic import()`,
+      );
+      for (const match of content.matchAll(specifierRegex)) {
+        const spec = match[1];
+        const next = path.resolve(path.dirname(file), spec);
+        assert.equal(fs.existsSync(next), true, `Missing resolved module '${spec}' from '${rel}'`);
+        queue.push(next);
+      }
+    }
+    return visited.size;
+  };
+
+  const esmDir = path.join(distRoot, "esm");
+  const esmCount = walkGraph(
+    esmDir,
+    path.join(esmDir, "index.js"),
+    /(?:from|import)\s+["'](\.[^"']+)["']/g,
+  );
+  assert.ok(esmCount > 1, "Expected ESM entrypoint graph to include multiple modules");
+
+  const cjsDir = path.join(distRoot, "cjs");
+  const cjsCount = walkGraph(
+    cjsDir,
+    path.join(cjsDir, "index.js"),
+    /require\(["'](\.[^"']+)["']\)/g,
+  );
+  assert.ok(cjsCount > 1, "Expected CJS entrypoint graph to include multiple modules");
+
+  const webEsm = await import("../../dist/esm/web/index.js");
+  assert.equal(typeof webEsm.WebExtensionRuntime, "function");
+  const nativeEsm = await import("../../dist/esm/native/index.js");
+  assert.equal(typeof nativeEsm.NativeExtensionRuntime, "function");
 });
 
 test("native packaging uses C++20, codegen-free autolinking, and single Android CMake build", () => {

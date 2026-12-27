@@ -127,11 +127,23 @@ function main() {
   if (esmEntry.includes("export * as")) {
     throw new Error("dist/esm/index.js must not use `export * as` syntax.");
   }
+  if (esmEntry.includes("./web/")) {
+    throw new Error("dist/esm/index.js must not re-export or import from `./web/`.");
+  }
 
   const require = createRequire(import.meta.url);
   const cjsPkg = require(path.join(ROOT, "packages/react-native-extended/dist/cjs/index.js"));
   if (typeof cjsPkg.ExtensionManager !== "function") {
     throw new Error("Failed loading ExtensionManager from dist/cjs/index.js");
+  }
+  if ("web" in cjsPkg) {
+    throw new Error("dist/cjs/index.js must not re-export `web`.");
+  }
+  const cjsWebPkg = require(
+    path.join(ROOT, "packages/react-native-extended/dist/cjs/web/index.js"),
+  );
+  if (typeof cjsWebPkg.WebExtensionRuntime !== "function") {
+    throw new Error("Failed loading WebExtensionRuntime from dist/cjs/web/index.js");
   }
 
   const rnxRequiredEntries = [
