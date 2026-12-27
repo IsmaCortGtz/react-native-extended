@@ -4,6 +4,15 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-26 — Completed Plan 0002 (VitePress docs, GitHub Pages, README, publishing prep)
+- **Summary**:
+  - `0002/P1` (`eb444d5`): configured npm build outputs (`tsconfig.build.json` with `rewriteRelativeImportExtensions`, bundled `wasm/` sync in `scripts/build-wasm.mjs`, package exports/metadata/README/LICENSE for `react-native-extended` and `@react-native-extended/cli`), replaced relative `semver.ts` import in CLI with `react-native-extended` (`workspace:^`), updated `Cargo.toml` metadata across `rnx-core`/`rnx-ffi`/`rnx-wasm`, fixed podspec URLs, and added `scripts/check-publish.mjs` + `.github/workflows/release.yml`.
+  - `0002/P2` (`98533ba`): installed `vitepress ^1.6.4`, copied `assets/icon.svg` to `docs/public/icon.svg`, added `docs/.vitepress/config.mts` (`base: "/react-native-extended/"`, local search, clean URLs), added `docs:*` scripts, and created `.github/workflows/docs.yml` for GitHub Pages deployment.
+  - `0002/P3` (`079453f`): authored 14 English docs pages focused on React Native app integration (`docs/index.md`, `docs/guide/*`, `docs/reference/*`) and added a markdown-it `code_inline` `v-pre` hook in `config.mts` so `{{...}}` placeholders render safely in VitePress without mutating `docs/spec/README.md`.
+  - `0002/P4` (`a4271d9`): refreshed root `README.md` with VitePress docs links, accurate shipped API snippets, CLI section, publishing table, and updated commands.
+- **Verification**: full end-to-end check suite (`pnpm format && pnpm rust:fmt && pnpm check && pnpm test && pnpm test:ffi && pnpm docs:build && pnpm pack:check && pnpm wasm:smoke && pnpm test:web`) passed with 0 errors and 0 warnings.
+- **Next step**: Enable GitHub Pages (GitHub Actions source), push `main`, configure `NPM_TOKEN` / `CARGO_REGISTRY_TOKEN`, and release `v0.1.0`.
+
 ## 2026-12-26 — Completed Phase 5 and Plan 0001 (lifecycle, repositories, presets, CLI, CI)
 - **Summary**:
   - `0001/P5.1` (`6615b6b`): added `semver.ts`, `registry.ts` (`ExtensionRegistry`, permission diffing, anti-downgrade, TOFU pinning continuity), `manager.ts` (`ExtensionManager` two-phase stage/commit/rollback lifecycle), `adapters.ts` (`createWebRuntimeAdapter`, `createNativeRuntimeAdapter`), `WebExtensionRuntime.validateBytes`, and `test/core/manager.test.mjs`.

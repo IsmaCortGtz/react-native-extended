@@ -3,16 +3,17 @@
 Compact snapshot for cold-start and cross-agent/model handoffs. Update at the start and end of every session.
 
 - **Last updated**: `2026-12-26`
-- **Active plan**: `0001-core-architecture-mvp.md` (`agent_docs/plans/0001-core-architecture-mvp.md`) — `done`
-- **Current phase**: All phases complete (`Phase 0`–`Phase 5` done)
-- **Active plan progress**: `28/28 steps`
+- **Active plan**: `0002-docs-and-publishing.md` (`agent_docs/plans/0002-docs-and-publishing.md`) — `done`
+- **Current phase**: Ready for GitHub Pages activation & `v0.1.0` release
+- **Active plan progress**: `4/4 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done)
 - **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 
 ## Recommended Next Actions
 
-1. Optional follow-up plan: run real Android/iOS device/emulator verification using `examples/rn-app/` after installing Android Rust targets and running CI on macOS.
-2. Optional follow-up plan: update `README.md` early-development notice, prepare package publishing (`npm` / `crates.io`), and configure release automation.
+1. Enable **GitHub Pages → Source: GitHub Actions** in repository settings and push `main` to deploy the VitePress site via `.github/workflows/docs.yml`.
+2. Add `NPM_TOKEN` and `CARGO_REGISTRY_TOKEN` repository secrets and push tag `v0.1.0` (or run `.github/workflows/release.yml` with `dry_run: true`) to publish npm and crates.io packages.
+3. Optional: run real device/emulator QA with `examples/rn-app/` after adding Android Rust targets and building `RnxFfi.xcframework` on macOS/CI.
 
 ## Verified Local Toolchain (`2026-12-26`)
 

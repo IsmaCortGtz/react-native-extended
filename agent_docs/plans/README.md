@@ -7,6 +7,7 @@ Master registry of phased work plans. Never delete completed plans; mark them `d
 | ID | Plan | Status | Progress | Description |
 | --- | --- | --- | --- | --- |
 | `0001` | [Core Architecture & MVP](./0001-core-architecture-mvp.md) | `done` | `28/28` | Foundational plan for `react-native-extended` (Phases 0-5) |
+| `0002` | [VitePress Docs, GitHub Pages & Publishing](./0002-docs-and-publishing.md) | `done` | `4/4` | English VitePress docs, GitHub Pages workflow, README refresh, npm/crates.io release prep |
 
 ---
 
