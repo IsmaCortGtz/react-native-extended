@@ -4,6 +4,15 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-27 — Prepared patch `v0.2.3` (Bridgeless TurboModule fallbacks & TOFU `null` continuity)
+- **Summary**:
+  - Confirmed item 1 (eager `web` barrel re-export removed from root entrypoint) was already resolved in local `v0.2.2` (`f11d129`, `349cb27`).
+  - Added guarded `globalThis.nativeModuleProxy?.RnxExtended` fallback and `setReactNativeModuleFallback(...)` in `src/native/NativeRnxExtended.ts`, keeping it free of `react-native` Flow imports so Web/Node bundlers (`esbuild`, Vite, Webpack) never fail.
+  - Added React Native–only `src/native/rnLookup.ts` plus `src/index.rn.ts` / `src/native/index.rn.ts` wired via `package.json` `"react-native"` field, `"exports"` `"react-native"` conditions, and `"sideEffects"` so Metro resolves `TurboModuleRegistry.get("RnxExtended")` and `NativeModules.RnxExtended` automatically on RN 0.89+ Bridgeless.
+  - Fixed `resolveTofuPolicy` in `src/registry.ts` to treat both `undefined` and `null` `pinnedFingerprint` as "inherit `existing?.tofuFingerprint ?? null`", preserving `SIGNATURE_KEY_MISMATCH` (`1205`) and `SIGNATURE_MISSING` (`1201`) enforcement on upgrades.
+  - Added unit/regression tests and publish checks for the RN entrypoints, `nativeModuleProxy`, `rnLookup`, and TOFU `null` continuity; bumped workspace crates and npm packages to `0.2.3` and rebuilt `rnx-wasm`.
+- **Next step**: Tag and push `v0.2.3` (`git tag -a v0.2.3 -m "Release v0.2.3" && git push origin main --follow-tags`) to trigger `.github/workflows/release.yml`.
+
 ## 2026-12-27 — Prepared patch `v0.2.2` (remove `web` barrel re-export for Metro compatibility)
 - **Summary**:
   - Removed `import * as web from "./web/index.js"` / `web` re-export from `packages/react-native-extended/src/index.ts` so Metro on iOS/Android never traverses `web/runtime.js` dynamic `import(/* @vite-ignore */ jsUrl)`.

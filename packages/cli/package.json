@@ -1,6 +1,6 @@
 {
   "name": "@react-native-extended/cli",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "CLI tool to initialize, generate Ed25519 keys, pack, sign, and verify react-native-extended .zip extensions.",
   "keywords": [
     "cli",
