@@ -95,7 +95,7 @@ export function diffPermissions(
 
 /**
  * Resolves the effective `SignaturePolicy` for an extension, injecting any stored TOFU key
- * fingerprint when the host uses `{ policy: "tofu" }` without an explicit override.
+ * fingerprint when the host uses `{ policy: "tofu" }` with `pinnedFingerprint` omitted or `null`.
  */
 export function resolveTofuPolicy(
   policy: SignaturePolicy,
@@ -104,7 +104,7 @@ export function resolveTofuPolicy(
   if (policy.policy !== "tofu") {
     return policy;
   }
-  if (policy.pinnedFingerprint !== undefined) {
+  if (policy.pinnedFingerprint !== undefined && policy.pinnedFingerprint !== null) {
     return policy;
   }
   return {

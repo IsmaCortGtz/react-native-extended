@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ExtensionManager } from "../../dist/esm/manager.js";
+import { resolveTofuPolicy } from "../../dist/esm/registry.js";
 import { compareSemver, parseSemver, satisfiesSemverRange } from "../../dist/esm/semver.js";
 import { RnxError } from "../../dist/esm/types.js";
 
@@ -314,5 +315,99 @@ test("ExtensionManager supports async onBeforeCommit hook with rollback on cance
   });
   assert.equal(installed.id, "com.example.review");
   assert.equal(mock.rollbackCount, 2);
+  manager.dispose();
+});
+
+test("resolveTofuPolicy inherits stored TOFU fingerprint when pinnedFingerprint is undefined or null", () => {
+  const fpA = "a".repeat(64);
+  const fpB = "b".repeat(64);
+  const existing = { tofuFingerprint: fpA };
+
+  assert.deepEqual(resolveTofuPolicy({ policy: "tofu" }, existing), {
+    policy: "tofu",
+    pinnedFingerprint: fpA,
+  });
+  assert.deepEqual(resolveTofuPolicy({ policy: "tofu", pinnedFingerprint: null }, existing), {
+    policy: "tofu",
+    pinnedFingerprint: fpA,
+  });
+  assert.deepEqual(resolveTofuPolicy({ policy: "tofu", pinnedFingerprint: fpB }, existing), {
+    policy: "tofu",
+    pinnedFingerprint: fpB,
+  });
+  assert.deepEqual(resolveTofuPolicy({ policy: "tofu", pinnedFingerprint: null }, null), {
+    policy: "tofu",
+    pinnedFingerprint: null,
+  });
+});
+
+test("ExtensionManager preserves TOFU pinning continuity when pinnedFingerprint is explicitly null", async () => {
+  const mock = createMemoryAdapter();
+  const manager = new ExtensionManager({
+    appVersion: "1.0.0",
+    adapter: mock.adapter,
+    signaturePolicy: { policy: "tofu", pinnedFingerprint: null },
+  });
+
+  const fpA = "a".repeat(64);
+  const fpB = "b".repeat(64);
+
+  // Initial install pins key A.
+  mock.setNextStage({
+    manifest: makeManifest("com.example.tofu", "1.0.0", []),
+    signature: { status: "verified", publicKey: "A".repeat(43) + "=", fingerprint: fpA },
+  });
+  const v1 = await manager.installFromBytes(new Uint8Array([1]));
+  assert.equal(v1.tofuFingerprint, fpA);
+
+  // Upgrade with rotated key B fails with SIGNATURE_KEY_MISMATCH (1205) for both global and per-call null pin.
+  mock.setNextStage({
+    manifest: makeManifest("com.example.tofu", "1.1.0", []),
+    signature: { status: "verified", publicKey: "B".repeat(43) + "=", fingerprint: fpB },
+  });
+  await assert.rejects(
+    () => manager.upgradeFromBytes(new Uint8Array([2])),
+    (err) =>
+      err instanceof RnxError && err.code === "SIGNATURE_KEY_MISMATCH" && err.numericCode === 1205,
+  );
+  mock.setNextStage({
+    manifest: makeManifest("com.example.tofu", "1.1.0", []),
+    signature: { status: "verified", publicKey: "B".repeat(43) + "=", fingerprint: fpB },
+  });
+  await assert.rejects(
+    () =>
+      manager.upgradeFromBytes(new Uint8Array([2]), {
+        signaturePolicy: { policy: "tofu", pinnedFingerprint: null },
+      }),
+    (err) =>
+      err instanceof RnxError && err.code === "SIGNATURE_KEY_MISMATCH" && err.numericCode === 1205,
+  );
+
+  // Unsigned upgrade fails with SIGNATURE_MISSING (1201).
+  mock.setNextStage({
+    manifest: makeManifest("com.example.tofu", "1.1.0", []),
+    signature: { status: "unverified" },
+  });
+  await assert.rejects(
+    () =>
+      manager.upgradeFromBytes(new Uint8Array([3]), {
+        signaturePolicy: { policy: "tofu", pinnedFingerprint: null },
+      }),
+    (err) =>
+      err instanceof RnxError && err.code === "SIGNATURE_MISSING" && err.numericCode === 1201,
+  );
+  assert.equal(mock.rollbackCount, 3);
+  assert.equal((await manager.getExtension("com.example.tofu")).version, "1.0.0");
+
+  // Upgrade signed with pinned key A succeeds.
+  mock.setNextStage({
+    manifest: makeManifest("com.example.tofu", "1.1.0", []),
+    signature: { status: "verified", publicKey: "A".repeat(43) + "=", fingerprint: fpA },
+  });
+  const v2 = await manager.upgradeFromBytes(new Uint8Array([4]), {
+    signaturePolicy: { policy: "tofu", pinnedFingerprint: null },
+  });
+  assert.equal(v2.version, "1.1.0");
+  assert.equal(v2.tofuFingerprint, fpA);
   manager.dispose();
 });
