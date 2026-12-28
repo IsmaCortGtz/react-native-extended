@@ -40,12 +40,20 @@
     "README.md",
     "LICENSE"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/esm/native/rnLookup.js",
+    "./dist/cjs/native/rnLookup.js"
+  ],
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/esm/index.d.ts",
+  "react-native": "./dist/esm/index.rn.js",
   "exports": {
     ".": {
+      "react-native": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.rn.js"
+      },
       "import": {
         "types": "./dist/esm/index.d.ts",
         "default": "./dist/esm/index.js"
@@ -56,6 +64,10 @@
       }
     },
     "./native": {
+      "react-native": {
+        "types": "./dist/esm/native/index.d.ts",
+        "default": "./dist/esm/native/index.rn.js"
+      },
       "import": {
         "types": "./dist/esm/native/index.d.ts",
         "default": "./dist/esm/native/index.js"

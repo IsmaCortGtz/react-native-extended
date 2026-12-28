@@ -95,7 +95,16 @@ function main() {
   execFileSync("pnpm", ["build"], { cwd: ROOT, stdio: "inherit" });
 
   assertExists("packages/react-native-extended/dist/esm/index.js", "Run pnpm build first.");
+  assertExists("packages/react-native-extended/dist/esm/index.rn.js", "Run pnpm build first.");
   assertExists("packages/react-native-extended/dist/esm/index.d.ts", "Run pnpm build first.");
+  assertExists(
+    "packages/react-native-extended/dist/esm/native/index.rn.js",
+    "Run pnpm build first.",
+  );
+  assertExists(
+    "packages/react-native-extended/dist/esm/native/rnLookup.js",
+    "Run pnpm build first.",
+  );
   assertExists("packages/react-native-extended/dist/esm/package.json", "Run pnpm build first.");
   assertExists("packages/react-native-extended/dist/cjs/index.js", "Run pnpm build first.");
   assertExists("packages/react-native-extended/dist/cjs/index.d.ts", "Run pnpm build first.");
@@ -130,6 +139,13 @@ function main() {
   if (esmEntry.includes("./web/")) {
     throw new Error("dist/esm/index.js must not re-export or import from `./web/`.");
   }
+  const esmRnEntry = fs.readFileSync(
+    path.join(ROOT, "packages/react-native-extended/dist/esm/index.rn.js"),
+    "utf8",
+  );
+  if (esmRnEntry.includes("./web/")) {
+    throw new Error("dist/esm/index.rn.js must not re-export or import from `./web/`.");
+  }
 
   const require = createRequire(import.meta.url);
   const cjsPkg = require(path.join(ROOT, "packages/react-native-extended/dist/cjs/index.js"));
@@ -148,7 +164,10 @@ function main() {
 
   const rnxRequiredEntries = [
     "package/dist/esm/index.js",
+    "package/dist/esm/index.rn.js",
     "package/dist/esm/index.d.ts",
+    "package/dist/esm/native/index.rn.js",
+    "package/dist/esm/native/rnLookup.js",
     "package/dist/esm/package.json",
     "package/dist/esm/web/worker/entry.js",
     "package/dist/cjs/index.js",

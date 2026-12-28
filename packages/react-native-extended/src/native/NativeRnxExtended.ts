@@ -92,13 +92,27 @@ interface TurboModuleGlobal {
   TurboModuleRegistry?: {
     get?: (name: string) => unknown;
   };
+  nativeModuleProxy?: {
+    RnxExtended?: unknown;
+  };
 }
 
+type ReactNativeModuleFallback = () => RnxNativeModuleSpec | null | undefined;
+
 let registeredNativeModule: RnxNativeModuleSpec | null = null;
+let reactNativeModuleFallback: ReactNativeModuleFallback | null = null;
 
 /** Explicitly binds a native module implementation (used by tests or custom hosts). */
 export function setNativeRnxModule(mod: RnxNativeModuleSpec | null): void {
   registeredNativeModule = mod;
+}
+
+/**
+ * Registers a platform-specific fallback resolver (wired automatically by React Native
+ * entrypoints so non-RN Web/Node bundlers never traverse `react-native`).
+ */
+export function setReactNativeModuleFallback(fn: ReactNativeModuleFallback | null): void {
+  reactNativeModuleFallback = fn;
 }
 
 /**
@@ -110,19 +124,46 @@ export function getNativeRnxModule(): RnxNativeModuleSpec {
     return registeredNativeModule;
   }
   const g = globalThis as TurboModuleGlobal;
-  const proxyCandidate = g.__turboModuleProxy?.("RnxExtended") as
-    | RnxNativeModuleSpec
-    | null
-    | undefined;
-  if (proxyCandidate) {
-    return proxyCandidate;
+  try {
+    const proxyCandidate = g.__turboModuleProxy?.("RnxExtended") as
+      | RnxNativeModuleSpec
+      | null
+      | undefined;
+    if (proxyCandidate) {
+      return proxyCandidate;
+    }
+  } catch {
+    // Fall through to subsequent Bridgeless / React Native lookups.
   }
-  const candidate = g.TurboModuleRegistry?.get?.("RnxExtended") as
-    | RnxNativeModuleSpec
-    | null
-    | undefined;
-  if (candidate) {
-    return candidate;
+  try {
+    const candidate = g.TurboModuleRegistry?.get?.("RnxExtended") as
+      | RnxNativeModuleSpec
+      | null
+      | undefined;
+    if (candidate) {
+      return candidate;
+    }
+  } catch {
+    // Fall through to subsequent Bridgeless / React Native lookups.
+  }
+  try {
+    const nativeProxyCandidate = g.nativeModuleProxy?.RnxExtended as
+      | RnxNativeModuleSpec
+      | null
+      | undefined;
+    if (nativeProxyCandidate) {
+      return nativeProxyCandidate;
+    }
+  } catch {
+    // Fall through to registered React Native module fallback.
+  }
+  try {
+    const rnCandidate = reactNativeModuleFallback?.();
+    if (rnCandidate) {
+      return rnCandidate;
+    }
+  } catch {
+    // Ignore errors from fallback resolver and report CONFIG_INVALID below.
   }
   throw RnxError.create(
     "CONFIG_INVALID",

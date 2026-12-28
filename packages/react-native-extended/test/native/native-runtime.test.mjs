@@ -463,22 +463,33 @@ test("installs from file://, handles abort, supports codecs, chained async host 
   runtime.dispose();
 });
 
-test("getNativeRnxModule resolves __turboModuleProxy first, falls back to TurboModuleRegistry, and errors when absent", () => {
+test("getNativeRnxModule resolves __turboModuleProxy first, falls back to TurboModuleRegistry and nativeModuleProxy, and errors when absent", () => {
   const g = globalThis;
   const prevProxy = g.__turboModuleProxy;
   const prevRegistry = g.TurboModuleRegistry;
+  const prevNativeProxy = g.nativeModuleProxy;
   const proxyMod = { tag: "proxy" };
   const registryMod = { tag: "registry" };
+  const nativeProxyMod = { tag: "nativeProxy" };
   const explicitMod = { tag: "explicit" };
 
   try {
     setNativeRnxModule(null);
     delete g.__turboModuleProxy;
     delete g.TurboModuleRegistry;
+    delete g.nativeModuleProxy;
     assert.throws(
       () => getNativeRnxModule(),
       (err) => err instanceof RnxError && err.code === "CONFIG_INVALID",
     );
+
+    g.nativeModuleProxy = { RnxExtended: nativeProxyMod };
+    assert.equal(getNativeRnxModule(), nativeProxyMod);
+
+    g.__turboModuleProxy = () => {
+      throw new Error("boom");
+    };
+    assert.equal(getNativeRnxModule(), nativeProxyMod);
 
     g.TurboModuleRegistry = { get: (name) => (name === "RnxExtended" ? registryMod : null) };
     assert.equal(getNativeRnxModule(), registryMod);
@@ -499,6 +510,109 @@ test("getNativeRnxModule resolves __turboModuleProxy first, falls back to TurboM
       delete g.TurboModuleRegistry;
     } else {
       g.TurboModuleRegistry = prevRegistry;
+    }
+    if (prevNativeProxy === undefined) {
+      delete g.nativeModuleProxy;
+    } else {
+      g.nativeModuleProxy = prevNativeProxy;
+    }
+  }
+});
+
+test("react-native entrypoint wires TurboModuleRegistry and NativeModules fallback without polluting default entrypoint", () => {
+  const require = createRequire(import.meta.url);
+  const Module = require("node:module");
+  const loadKey = "_load";
+  const g = globalThis;
+  const prevProxy = g.__turboModuleProxy;
+  const prevRegistry = g.TurboModuleRegistry;
+  const prevNativeProxy = g.nativeModuleProxy;
+  const prevLoad = Module[loadKey];
+  const rnMod = { tag: "rn-turbomodule-registry" };
+  const legacyMod = { tag: "rn-native-modules" };
+
+  const rnMock = {
+    TurboModuleRegistry: {
+      get: (name) => (name === "RnxExtended" ? rnMod : null),
+    },
+    NativeModules: {},
+  };
+
+  const rnEntryPath = require.resolve("../../dist/cjs/index.rn.js");
+  const rnLookupPath = require.resolve("../../dist/cjs/native/rnLookup.js");
+  const nativeModPath = require.resolve("../../dist/cjs/native/NativeRnxExtended.js");
+  let loadedRnPkg = null;
+
+  try {
+    delete g.__turboModuleProxy;
+    delete g.TurboModuleRegistry;
+    delete g.nativeModuleProxy;
+
+    delete require.cache[rnEntryPath];
+    delete require.cache[rnLookupPath];
+    delete require.cache[nativeModPath];
+
+    Module[loadKey] = function patchedLoad(request, parent, isMain) {
+      if (request === "react-native") {
+        return rnMock;
+      }
+      return prevLoad.call(this, request, parent, isMain);
+    };
+
+    loadedRnPkg = require("../../dist/cjs/index.rn.js");
+    loadedRnPkg.native.setNativeRnxModule(null);
+    assert.equal(loadedRnPkg.native.getNativeRnxModule(), rnMod);
+
+    rnMock.TurboModuleRegistry.get = () => null;
+    rnMock.NativeModules.RnxExtended = legacyMod;
+    assert.equal(loadedRnPkg.native.getNativeRnxModule(), legacyMod);
+
+    const distRoot = path.resolve(import.meta.dirname, "../../dist");
+    const esmNative = fs.readFileSync(
+      path.join(distRoot, "esm/native/NativeRnxExtended.js"),
+      "utf8",
+    );
+    const cjsNative = fs.readFileSync(
+      path.join(distRoot, "cjs/native/NativeRnxExtended.js"),
+      "utf8",
+    );
+    const esmLookup = fs.readFileSync(path.join(distRoot, "esm/native/rnLookup.js"), "utf8");
+    const esmLookupDts = fs.readFileSync(path.join(distRoot, "esm/native/rnLookup.d.ts"), "utf8");
+    assert.equal(stripComments(esmNative).includes("react-native"), false);
+    assert.equal(stripComments(cjsNative).includes("react-native"), false);
+    assert.match(esmLookup, /from\s+["']react-native["']/);
+    assert.equal(esmLookupDts.includes("react-native"), false);
+
+    const esmDir = path.join(distRoot, "esm");
+    assert.ok(
+      walkGraph(esmDir, path.join(esmDir, "index.rn.js"), /(?:from|import)\s+["'](\.[^"']+)["']/g) >
+        1,
+    );
+    const cjsDir = path.join(distRoot, "cjs");
+    assert.ok(
+      walkGraph(cjsDir, path.join(cjsDir, "index.rn.js"), /require\(["'](\.[^"']+)["']\)/g) > 1,
+    );
+  } finally {
+    Module[loadKey] = prevLoad;
+    loadedRnPkg?.native?.setNativeRnxModule(null);
+    loadedRnPkg?.native?.setReactNativeModuleFallback?.(null);
+    delete require.cache[rnEntryPath];
+    delete require.cache[rnLookupPath];
+    delete require.cache[nativeModPath];
+    if (prevProxy === undefined) {
+      delete g.__turboModuleProxy;
+    } else {
+      g.__turboModuleProxy = prevProxy;
+    }
+    if (prevRegistry === undefined) {
+      delete g.TurboModuleRegistry;
+    } else {
+      g.TurboModuleRegistry = prevRegistry;
+    }
+    if (prevNativeProxy === undefined) {
+      delete g.nativeModuleProxy;
+    } else {
+      g.nativeModuleProxy = prevNativeProxy;
     }
   }
 });
