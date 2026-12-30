@@ -17,7 +17,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 js-sys = "0.3"
-rnx-core = { version = "0.2.3", path = "../rnx-core" }
+rnx-core = { version = "0.3.0", path = "../rnx-core" }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

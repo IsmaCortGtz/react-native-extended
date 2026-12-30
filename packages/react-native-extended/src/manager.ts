@@ -193,7 +193,7 @@ export class ExtensionManager {
 
   constructor(options: ExtensionManagerOptions) {
     this.appVersion = options.appVersion;
-    this.libraryVersion = options.libraryVersion ?? "0.2.3";
+    this.libraryVersion = options.libraryVersion ?? "0.3.0";
     this.appId = options.appId ?? "app";
     this.adapter = options.adapter;
     this.hasCustomFetchImpl = options.fetchImpl !== undefined;

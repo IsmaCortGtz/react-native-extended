@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "rnx-core"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "base64",
  "crc32fast",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "rnx-ffi"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "rnx-core",
  "rnx-test-utils",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "rnx-test-utils"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "base64",
  "crc32fast",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "rnx-wasm"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "getrandom",
  "js-sys",

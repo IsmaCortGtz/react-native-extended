@@ -12,7 +12,7 @@
 [![React Native](https://img.shields.io/badge/React%20Native-New%20Arch%20%3E%3D%200.76-6366F1.svg?style=flat-square)](#platform-architecture)
 [![WASM](https://img.shields.io/badge/WASM-wasmi%20%7C%20Native%20JSPI-A855F7.svg?style=flat-square)](#platform-architecture)
 [![Rust](https://img.shields.io/badge/Rust-Edition%202024-F97316.svg?style=flat-square)](#development)
-[![Status](https://img.shields.io/badge/status-MVP%20Ready%20(v0.2.3)-22C55E.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/guide/getting-started)
+[![Status](https://img.shields.io/badge/status-MVP%20Ready%20(v0.3.0)-22C55E.svg?style=flat-square)](https://ismacortgtz.github.io/react-native-extended/guide/getting-started)
 
 [Documentation](https://ismacortgtz.github.io/react-native-extended/) · [Features](#features) · [Usage](#usage) · [CLI](#cli-react-native-extendedcli) · [Presets & Security](#presets--security) · [Architecture](#platform-architecture) · [Publishing](#publishing) · [License](#license)
 
