@@ -129,6 +129,10 @@ export function createNativeRuntimeAdapter(
     },
     registerHostFunction: (name, options) => runtime.registerHostFunction(name, options),
     setPermissionChecker: (checker) => runtime.setPermissionChecker(checker),
+    downloadToTempFile: runtime.hasNativeDownloader()
+      ? (url, options) => runtime.downloadToTempFile(url, options)
+      : undefined,
+    removeTempFile: (path) => runtime.removeTempFile(path),
     async stageFromBytes(zipBytes: Uint8Array, options: StageOptions): Promise<StagedInstallation> {
       nativeStageSeq += 1;
       const destDir = `${runtime.storage.sandboxRoot}/staging/stage-${nativeStageSeq}`;

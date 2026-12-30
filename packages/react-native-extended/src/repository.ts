@@ -784,16 +784,15 @@ export class RepositoryClient {
     return Array.from(updatesById.values());
   }
 
-  async downloadExtension(
+  /** Resolves the best compatible release metadata without downloading the archive bytes. */
+  async resolveExtensionRelease(
     extensionId: string,
     options: {
       repositoryId?: string;
       version?: string;
-      maxZipSize: number;
       signal?: AbortSignal;
-      onDownloadProgress?: (progress: DownloadProgress) => void;
-    },
-  ): Promise<{ repositoryId: string; release: RepositoryRelease; zipBytes: Uint8Array }> {
+    } = {},
+  ): Promise<{ repositoryId: string; release: RepositoryRelease }> {
     const repoIds = options.repositoryId ? [options.repositoryId] : Array.from(this.repos.keys());
 
     let matchedRepoId: string | null = null;
@@ -828,6 +827,26 @@ export class RepositoryClient {
         { extensionId },
       );
     }
+
+    return { repositoryId: matchedRepoId, release: matchedRelease };
+  }
+
+  async downloadExtension(
+    extensionId: string,
+    options: {
+      repositoryId?: string;
+      version?: string;
+      maxZipSize: number;
+      signal?: AbortSignal;
+      onDownloadProgress?: (progress: DownloadProgress) => void;
+    },
+  ): Promise<{ repositoryId: string; release: RepositoryRelease; zipBytes: Uint8Array }> {
+    const { repositoryId: matchedRepoId, release: matchedRelease } =
+      await this.resolveExtensionRelease(extensionId, {
+        repositoryId: options.repositoryId,
+        version: options.version,
+        signal: options.signal,
+      });
 
     const repoConfig = this.repos.get(matchedRepoId)!;
     const zipBytes = await downloadReleaseArchive(matchedRelease, {

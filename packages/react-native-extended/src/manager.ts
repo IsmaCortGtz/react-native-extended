@@ -85,6 +85,20 @@ export interface ManagerStorage extends RegistryStorage {
   revokeExtensionAssetUris(id: string): void;
 }
 
+export interface StreamingDownloadResult {
+  path: string;
+  bytesWritten: number;
+  statusCode: number;
+}
+
+export interface StreamingDownloadOptions {
+  maxBytes?: number;
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  onDownloadProgress?: (progress: DownloadProgress, abort: () => void) => void;
+}
+
 /** Platform runtime adapter implemented for Web and React Native New Architecture. */
 export interface RuntimeAdapter {
   platform: "ios" | "android" | "web";
@@ -93,6 +107,11 @@ export interface RuntimeAdapter {
   setPermissionChecker(checker?: PermissionCheckFn): void;
   stageFromBytes?(zipBytes: Uint8Array, options: StageOptions): Promise<StagedInstallation>;
   stageFromFile?(zipPath: string, options: StageOptions): Promise<StagedInstallation>;
+  downloadToTempFile?(
+    url: string,
+    options?: StreamingDownloadOptions,
+  ): Promise<StreamingDownloadResult>;
+  removeTempFile?(path: string): void | Promise<void>;
   call<TInput, TOutput>(
     extensionId: string,
     functionName: string,
@@ -130,6 +149,14 @@ export interface InstallFromRepositoryOptions extends InstallOptions {
   onDownloadProgress?: (progress: DownloadProgress) => void;
 }
 
+export interface InstallFromUrlOptions extends InstallOptions {
+  maxZipSize?: number;
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  onDownloadProgress?: (progress: DownloadProgress) => void;
+}
+
 export interface InstallOptions extends InstallPolicyOptions, ValidationCallbacks {
   preset?: PresetName;
   limits?: ValidationLimits;
@@ -162,12 +189,14 @@ export class ExtensionManager {
   private readonly defaultPermissionChange?: PermissionChangeHandler;
   private readonly defaultAllowDowngrade: boolean;
   private readonly defaultAllowPermissionEscalation: boolean;
+  private readonly hasCustomFetchImpl: boolean;
 
   constructor(options: ExtensionManagerOptions) {
     this.appVersion = options.appVersion;
     this.libraryVersion = options.libraryVersion ?? "0.2.3";
     this.appId = options.appId ?? "app";
     this.adapter = options.adapter;
+    this.hasCustomFetchImpl = options.fetchImpl !== undefined;
     this.registry = new ExtensionRegistry(options.adapter.storage);
     this.repositories = new RepositoryClient({
       appVersion: this.appVersion,
@@ -405,6 +434,66 @@ export class ExtensionManager {
     return this.repositories.checkUpdates(installed, options);
   }
 
+  async installFromUrl(
+    url: string,
+    options: InstallFromUrlOptions = {},
+  ): Promise<InstalledExtensionRecord> {
+    if (this.adapter.downloadToTempFile && this.adapter.stageFromFile && !this.hasCustomFetchImpl) {
+      const downloaded = await this.adapter.downloadToTempFile(url, {
+        maxBytes: options.maxZipSize ?? options.limits?.maxZipSize,
+        timeoutMs: options.timeoutMs,
+        headers: options.headers,
+        signal: options.signal,
+        onDownloadProgress: options.onDownloadProgress
+          ? (progress) => options.onDownloadProgress?.(progress)
+          : undefined,
+      });
+      try {
+        return await this.installFromFile(downloaded.path, {
+          ...options,
+          source: options.source ?? url,
+        });
+      } finally {
+        await this.adapter.removeTempFile?.(downloaded.path);
+      }
+    }
+
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (options.signal) {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    try {
+      const res = await globalThis.fetch(url, {
+        method: "GET",
+        headers: options.headers,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw RnxError.create(
+          "REPO_NETWORK_ERROR",
+          1503,
+          "repository",
+          `HTTP ${res.status} fetching '${url}'`,
+          { url, status: res.status },
+        );
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      options.onDownloadProgress?.({
+        receivedBytes: bytes.byteLength,
+        totalBytes: bytes.byteLength,
+      });
+      return await this.installFromBytes(bytes, {
+        ...options,
+        source: options.source ?? url,
+      });
+    } finally {
+      if (options.signal) {
+        options.signal.removeEventListener("abort", onExternalAbort);
+      }
+    }
+  }
+
   async installFromRepository(
     extensionId: string,
     options: InstallFromRepositoryOptions = {},
@@ -412,6 +501,50 @@ export class ExtensionManager {
     const resolved = this.getResolvedConfig(extensionId);
     const maxZipSize =
       options.maxZipSize ?? options.limits?.maxZipSize ?? resolved.validationLimits.maxZipSize;
+    const existing = await this.registry.get(extensionId);
+
+    // Prefer platform-native streaming download to disk when available (zero HTTP/TLS in Rust,
+    // constant RAM usage on mobile).
+    if (this.adapter.downloadToTempFile && this.adapter.stageFromFile && !this.hasCustomFetchImpl) {
+      const resolvedRelease = await this.repositories.resolveExtensionRelease(extensionId, {
+        repositoryId: options.repositoryId,
+        version: options.version,
+        signal: options.signal,
+      });
+      if (maxZipSize > 0 && resolvedRelease.release.size > maxZipSize) {
+        throw RnxError.create(
+          "REPO_DOWNLOAD_LIMIT_EXCEEDED",
+          1505,
+          "repository",
+          `Declared release size (${resolvedRelease.release.size}) exceeds maxZipSize (${maxZipSize})`,
+          {
+            url: resolvedRelease.release.downloadUrl,
+            limit: maxZipSize,
+            actual: resolvedRelease.release.size,
+          },
+        );
+      }
+      const downloaded = await this.adapter.downloadToTempFile(
+        resolvedRelease.release.downloadUrl,
+        {
+          maxBytes: maxZipSize,
+          signal: options.signal,
+          onDownloadProgress: options.onDownloadProgress
+            ? (progress) => options.onDownloadProgress?.(progress)
+            : undefined,
+        },
+      );
+      try {
+        return await this.installFromFile(downloaded.path, {
+          ...options,
+          allowUpgrade: options.allowUpgrade ?? existing !== null,
+          source: options.source ?? `repo:${resolvedRelease.repositoryId}`,
+        });
+      } finally {
+        await this.adapter.removeTempFile?.(downloaded.path);
+      }
+    }
+
     const downloaded = await this.repositories.downloadExtension(extensionId, {
       repositoryId: options.repositoryId,
       version: options.version,
@@ -419,7 +552,6 @@ export class ExtensionManager {
       signal: options.signal,
       onDownloadProgress: options.onDownloadProgress,
     });
-    const existing = await this.registry.get(extensionId);
     return this.installFromBytes(downloaded.zipBytes, {
       ...options,
       allowUpgrade: options.allowUpgrade ?? existing !== null,
