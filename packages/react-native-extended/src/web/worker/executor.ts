@@ -11,8 +11,10 @@ import {
 } from "../abi.js";
 import { type WasmModuleInfo, assertWebMemoryLimits, inspectWasmBinary } from "../wasmInspect.js";
 import { getJspiApi, hasJspiSupport, selectExecutionEngine } from "./jspi.js";
+import { streamDownloadToOpfs } from "./opfsDownload.js";
 import {
   type ExecutionEngineMode,
+  type MainToWorkerDownloadOpfs,
   type MainToWorkerInvoke,
   type MainToWorkerMessage,
   type WorkerToMainMessage,
@@ -160,6 +162,7 @@ export class WorkerRuntimeExecutor {
       ) => void;
     }
   >();
+  private readonly activeDownloads = new Map<string, AbortController>();
   private fallbackPromise: Promise<FallbackRuntimeLike> | null = null;
   private fallbackRuntime: FallbackRuntimeLike | null = null;
   private rpcSeq = 0;
@@ -206,8 +209,63 @@ export class WorkerRuntimeExecutor {
       return;
     }
 
+    if (msg.type === "abort-download") {
+      const controller = this.activeDownloads.get(msg.callId);
+      if (controller) {
+        controller.abort();
+      }
+      return;
+    }
+
+    if (msg.type === "download-opfs") {
+      await this.handleDownloadOpfs(msg);
+      return;
+    }
+
     if (msg.type === "invoke") {
       await this.handleInvoke(msg);
+    }
+  }
+
+  private async handleDownloadOpfs(msg: MainToWorkerDownloadOpfs): Promise<void> {
+    const controller = new AbortController();
+    this.activeDownloads.set(msg.callId, controller);
+    try {
+      const res = await streamDownloadToOpfs({
+        url: msg.url,
+        tempFileName: msg.tempFileName,
+        maxBytes: msg.maxBytes,
+        timeoutMs: msg.timeoutMs,
+        headers: msg.headers,
+        signal: controller.signal,
+        onProgress: (receivedBytes, totalBytes) => {
+          this.post({
+            type: "download-progress",
+            callId: msg.callId,
+            receivedBytes,
+            totalBytes,
+          });
+        },
+      });
+      this.post({
+        type: "download-result",
+        callId: msg.callId,
+        ok: true,
+        tempFileName: res.tempFileName,
+        bytesWritten: res.bytesWritten,
+        totalBytes: res.totalBytes,
+        statusCode: res.statusCode,
+      });
+    } catch (err) {
+      const rnxErr = RnxError.fromUnknown(err, `Failed streaming download '${msg.url}'`);
+      this.post({
+        type: "download-result",
+        callId: msg.callId,
+        ok: false,
+        error: rnxErr.toWire(),
+      });
+    } finally {
+      this.activeDownloads.delete(msg.callId);
     }
   }
 

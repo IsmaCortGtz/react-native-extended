@@ -2,6 +2,8 @@
 
 pub mod bridge;
 
+use std::io::{self, Read, Seek, SeekFrom};
+
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 
@@ -12,6 +14,143 @@ use crate::bridge::{FallbackRuntimeCore, FallbackStepCore};
 #[must_use]
 pub fn core_version() -> String {
     rnx_core::CRATE_VERSION.to_owned()
+}
+
+struct JsReadAtSeek {
+    total_len: u64,
+    pos: u64,
+    read_at: Function,
+}
+
+impl Read for JsReadAtSeek {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() || self.pos >= self.total_len {
+            return Ok(0);
+        }
+        let max_len = (self.total_len - self.pos).min(buf.len() as u64) as usize;
+        let target = Uint8Array::new_with_length(max_len as u32);
+        let result = self
+            .read_at
+            .call2(&JsValue::NULL, &JsValue::from_f64(self.pos as f64), &target)
+            .map_err(|err| {
+                let msg = err
+                    .as_string()
+                    .unwrap_or_else(|| "JS readAt callback threw".to_owned());
+                io::Error::other(msg)
+            })?;
+        let read_count = result.as_f64().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "JS readAt callback must return number of bytes read",
+            )
+        })? as usize;
+        if read_count > max_len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "JS readAt returned more bytes than requested",
+            ));
+        }
+        if read_count > 0 {
+            target
+                .slice(0, read_count as u32)
+                .copy_to(&mut buf[..read_count]);
+            self.pos += read_count as u64;
+        }
+        Ok(read_count)
+    }
+}
+
+impl Seek for JsReadAtSeek {
+    fn seek(&mut self, style: SeekFrom) -> io::Result<u64> {
+        let next = match style {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::End(delta) => {
+                if delta >= 0 {
+                    self.total_len.checked_add(delta as u64)
+                } else {
+                    self.total_len.checked_sub(delta.unsigned_abs())
+                }
+            }
+            SeekFrom::Current(delta) => {
+                if delta >= 0 {
+                    self.pos.checked_add(delta as u64)
+                } else {
+                    self.pos.checked_sub(delta.unsigned_abs())
+                }
+            }
+        };
+        let pos = next.ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "Seek position out of range")
+        })?;
+        self.pos = pos;
+        Ok(pos)
+    }
+}
+
+fn build_validation_js_result(
+    summary_json: String,
+    files: Vec<(String, Vec<u8>)>,
+) -> Result<JsValue, JsValue> {
+    let result = Object::new();
+    Reflect::set(
+        &result,
+        &JsValue::from_str("summaryJson"),
+        &JsValue::from_str(&summary_json),
+    )?;
+
+    let js_files = Array::new_with_length(files.len() as u32);
+    for (idx, (path, bytes)) in files.into_iter().enumerate() {
+        let entry = Object::new();
+        Reflect::set(
+            &entry,
+            &JsValue::from_str("path"),
+            &JsValue::from_str(&path),
+        )?;
+        let typed = Uint8Array::from(bytes.as_slice());
+        Reflect::set(&entry, &JsValue::from_str("bytes"), &typed)?;
+        js_files.set(idx as u32, entry.into());
+    }
+    Reflect::set(&result, &JsValue::from_str("files"), &js_files)?;
+    Ok(result.into())
+}
+
+/// Validates a `.zip` extension archive using a random-access reader callback
+/// (e.g., OPFS `FileSystemSyncAccessHandle.read(target, { at: offset })` inside a Web Worker)
+/// so the full archive never needs to be buffered in WASM linear memory.
+///
+/// # Errors
+///
+/// Throws a wire-JSON [`rnx_core::error::RnxError`] string when validation fails or aborts.
+#[wasm_bindgen(js_name = validateExtensionZipFromReader)]
+pub fn validate_extension_zip_from_reader(
+    total_len: f64,
+    read_at: Function,
+    options_json: &str,
+    on_event: Option<Function>,
+) -> Result<JsValue, JsValue> {
+    if !total_len.is_finite() || total_len < 0.0 {
+        return Err(JsValue::from_str(
+            r#"{"code":"RNX_E_INVALID_ARGUMENT","message":"totalLen must be a non-negative finite number","stage":"zip-parse","retryable":false}"#,
+        ));
+    }
+    let reader = JsReadAtSeek {
+        total_len: total_len as u64,
+        pos: 0,
+        read_at,
+    };
+    let (summary_json, files) = bridge::validate_zip_reader(reader, options_json, |event_json| {
+        let Some(callback) = &on_event else {
+            return true;
+        };
+        callback
+            .call1(&JsValue::NULL, &JsValue::from_str(event_json))
+            .ok()
+            .and_then(|val| val.as_bool())
+            .unwrap_or(false)
+    })
+    .map_err(|err_json| JsValue::from_str(&err_json))?;
+
+    build_validation_js_result(summary_json, files)
 }
 
 /// Validates a `.zip` extension archive with exact parity against native `rnx-core`.
@@ -40,27 +179,7 @@ pub fn validate_extension_zip(
     })
     .map_err(|err_json| JsValue::from_str(&err_json))?;
 
-    let result = Object::new();
-    Reflect::set(
-        &result,
-        &JsValue::from_str("summaryJson"),
-        &JsValue::from_str(&summary_json),
-    )?;
-
-    let js_files = Array::new_with_length(files.len() as u32);
-    for (idx, (path, bytes)) in files.into_iter().enumerate() {
-        let entry = Object::new();
-        Reflect::set(
-            &entry,
-            &JsValue::from_str("path"),
-            &JsValue::from_str(&path),
-        )?;
-        let typed = Uint8Array::from(bytes.as_slice());
-        Reflect::set(&entry, &JsValue::from_str("bytes"), &typed)?;
-        js_files.set(idx as u32, entry.into());
-    }
-    Reflect::set(&result, &JsValue::from_str("files"), &js_files)?;
-    Ok(result.into())
+    build_validation_js_result(summary_json, files)
 }
 
 /// Validates and inspects a `.wasm` module against ABI v1 rules and memory page limits.

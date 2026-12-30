@@ -40,11 +40,28 @@ export interface MainToWorkerInvalidate {
   extensionId: string;
 }
 
+export interface MainToWorkerDownloadOpfs {
+  type: "download-opfs";
+  callId: string;
+  url: string;
+  tempFileName: string;
+  maxBytes?: number;
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+}
+
+export interface MainToWorkerAbortDownload {
+  type: "abort-download";
+  callId: string;
+}
+
 export type MainToWorkerMessage =
   | MainToWorkerInvoke
   | MainToWorkerHostResultOk
   | MainToWorkerHostResultErr
-  | MainToWorkerInvalidate;
+  | MainToWorkerInvalidate
+  | MainToWorkerDownloadOpfs
+  | MainToWorkerAbortDownload;
 
 export interface WorkerToMainInvokeOk {
   type: "invoke-result";
@@ -72,10 +89,37 @@ export interface WorkerToMainHostCall {
   payload: ArrayBuffer;
 }
 
+export interface WorkerToMainDownloadProgress {
+  type: "download-progress";
+  callId: string;
+  receivedBytes: number;
+  totalBytes?: number;
+}
+
+export interface WorkerToMainDownloadOk {
+  type: "download-result";
+  callId: string;
+  ok: true;
+  tempFileName: string;
+  bytesWritten: number;
+  totalBytes?: number;
+  statusCode: number;
+}
+
+export interface WorkerToMainDownloadErr {
+  type: "download-result";
+  callId: string;
+  ok: false;
+  error: RnxErrorWire;
+}
+
 export type WorkerToMainMessage =
   | WorkerToMainInvokeOk
   | WorkerToMainInvokeErr
-  | WorkerToMainHostCall;
+  | WorkerToMainHostCall
+  | WorkerToMainDownloadProgress
+  | WorkerToMainDownloadOk
+  | WorkerToMainDownloadErr;
 
 /**
  * Produces a tightly sliced standalone `ArrayBuffer` safe for zero-copy `postMessage` transfer.

@@ -1,6 +1,6 @@
 //! Pure-Rust JSON/bytes bridge wrapping `rnx-core` for both host unit tests and `wasm-bindgen`.
 
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 use std::mem;
 
 use rnx_core::CRATE_VERSION;
@@ -173,19 +173,21 @@ impl<F: FnMut(&str) -> bool> ValidationCallbacks for BridgeCallbacks<F> {
 /// Tuple returned by [`validate_zip_bytes`]: `(summary_json, extracted_entries)`.
 pub type ExtractedZip = (String, Vec<(String, Vec<u8>)>);
 
-/// Validates a `.zip` package using `rnx-core` and returns `(summary_json, extracted_files)`.
+/// Validates a `.zip` package from any `Read + Seek` source (e.g., OPFS sync access handle)
+/// without buffering the entire archive in memory.
 ///
 /// Returning `false` from `on_event` triggers an immediate abort and cleans up extracted bytes.
 ///
 /// # Errors
 ///
 /// Returns the serialized wire JSON representation of [`RnxError`].
-pub fn validate_zip_bytes<F>(
-    zip_bytes: &[u8],
+pub fn validate_zip_reader<R, F>(
+    reader: R,
     options_json: &str,
     on_event: F,
 ) -> Result<ExtractedZip, String>
 where
+    R: Read + Seek,
     F: FnMut(&str) -> bool,
 {
     let opts = parse_validation_options(options_json).map_err(|err| error_to_json(&err))?;
@@ -193,14 +195,9 @@ where
     let mut callbacks = BridgeCallbacks { on_event };
     let abort = AbortHandle::new();
 
-    let validated = validate_and_extract_with_callbacks(
-        Cursor::new(zip_bytes),
-        &mut sink,
-        &opts,
-        &mut callbacks,
-        &abort,
-    )
-    .map_err(|err| error_to_json(&err))?;
+    let validated =
+        validate_and_extract_with_callbacks(reader, &mut sink, &opts, &mut callbacks, &abort)
+            .map_err(|err| error_to_json(&err))?;
 
     let summary = JsValidationSummary {
         manifest: validated.manifest,
@@ -216,6 +213,24 @@ where
     })?;
     let files = sink.into_entries().into_iter().collect();
     Ok((summary_json, files))
+}
+
+/// Validates a `.zip` package using `rnx-core` and returns `(summary_json, extracted_files)`.
+///
+/// Returning `false` from `on_event` triggers an immediate abort and cleans up extracted bytes.
+///
+/// # Errors
+///
+/// Returns the serialized wire JSON representation of [`RnxError`].
+pub fn validate_zip_bytes<F>(
+    zip_bytes: &[u8],
+    options_json: &str,
+    on_event: F,
+) -> Result<ExtractedZip, String>
+where
+    F: FnMut(&str) -> bool,
+{
+    validate_zip_reader(Cursor::new(zip_bytes), options_json, on_event)
 }
 
 /// Validates a WebAssembly module against ABI v1 rules and memory limits.
