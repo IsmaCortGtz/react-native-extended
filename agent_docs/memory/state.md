@@ -2,10 +2,10 @@
 
 Compact snapshot for cold-start and cross-agent/model handoffs. Update at the start and end of every session.
 
-- **Last updated**: `2026-12-27`
-- **Active plan**: `0003-native-readiness-and-dx.md` (`agent_docs/plans/0003-native-readiness-and-dx.md`) — `done`
-- **Current phase**: Prepared patch `v0.2.3` locally (Metro-safe root entrypoint, Bridgeless TurboModule fallbacks, TOFU `null` `pinnedFingerprint` continuity)
-- **Active plan progress**: `8/8 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done; Plan `0003`: `8/8` done)
+- **Last updated**: `2026-12-29`
+- **Active plan**: `0004-streaming-native-and-opfs-downloads.md` (`agent_docs/plans/0004-streaming-native-and-opfs-downloads.md`) — `done`
+- **Current phase**: Completed streaming native (iOS URLSession, Android HttpURLConnection) and Web OPFS downloads with zero HTTP/TLS dependencies in Rust
+- **Active plan progress**: `7/7 steps` (Plan `0001`: `28/28` done; Plan `0002`: `4/4` done; Plan `0003`: `8/8` done; Plan `0004`: `7/7` done)
 - **In progress (`in_progress`)**: None
 - **Blockers / Open questions**: None (see `agent_docs/memory/open_questions.md`)
 

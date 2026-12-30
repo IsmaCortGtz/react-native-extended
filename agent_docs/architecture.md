@@ -8,7 +8,8 @@ Technical reference for the confirmed design. Describes target behavior and syst
 | --- | --- | --- |
 | Bridge / Host | **CxxTurboModule / JSI** linked to `crates/rnx-ffi` | TS adapter + Web Worker pool |
 | WASM Runtime | **`wasmi`** (pure Rust interpreter, no JIT; iOS W^X compliant) | **Native WASM** in isolated Web Worker (fallback to resumable `wasmi` when JSPI is unavailable and async host calls are needed) |
-| ZIP / Manifest Validator | Native `crates/rnx-core` (streaming from `file://` on disk) | `crates/rnx-wasm` (`rnx-core` compiled to WASM for exact security parity) |
+| ZIP / Manifest Validator | Native `crates/rnx-core` (streaming from `file://` on disk) | `crates/rnx-wasm` (`rnx-core` compiled to WASM for exact security parity, including `validateExtensionZipFromReader` for OPFS) |
+| Archive Downloads | OS-native streaming (`NSURLSession` on iOS, `HttpURLConnection` via JNI on Android) to temp file, zero HTTP/TLS in Rust | Worker-side `fetch()` + `ReadableStream` streaming into OPFS (`FileSystemSyncAccessHandle`) |
 | File Storage | OS private sandbox filesystem | **OPFS** (Origin Private File System) with streaming read/write |
 | Registry / Catalog | State managed in private storage | **IndexedDB** ACID transactions (ID, active version, permissions, TOFU key, source) |
 | Asset Delivery | `file://` URIs and binary reads | `Blob` / `URL.createObjectURL` with explicit lifecycle cleanup (`revokeObjectURL`) |

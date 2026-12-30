@@ -9,6 +9,7 @@ Master registry of phased work plans. Never delete completed plans; mark them `d
 | `0001` | [Core Architecture & MVP](./0001-core-architecture-mvp.md) | `done` | `28/28` | Foundational plan for `react-native-extended` (Phases 0-5) |
 | `0002` | [VitePress Docs, GitHub Pages & Publishing](./0002-docs-and-publishing.md) | `done` | `4/4` | English VitePress docs, GitHub Pages workflow, README refresh, npm/crates.io release prep |
 | `0003` | [Native Readiness, Prebuilt Binaries & DX](./0003-native-readiness-and-dx.md) | `done` | `8/8` | P0/P1/P2 fixes for Android/iOS/RN 0.89+, prebuilt CI pipeline, safety, dual ESM/CJS |
+| `0004` | [Streaming Native & OPFS Downloads](./0004-streaming-native-and-opfs-downloads.md) | `done` | `7/7` | Zero-HTTP/TLS-in-Rust streaming downloads via URLSession, HttpURLConnection, and Web OPFS |
 
 ---
 

@@ -24,7 +24,7 @@ Central coordinator for installation, lifecycle, host functions, presets, reposi
 
 ### Methods
 
-- **Install & Upgrade**: `installFromFile(zipPath, opts?)`, `upgradeFromFile(zipPath, opts?)`, `installFromBytes(zipBytes, opts?)`, `upgradeFromBytes(zipBytes, opts?)`, `installFromRepository(id, opts?)`
+- **Install & Upgrade**: `installFromFile(zipPath, opts?)`, `upgradeFromFile(zipPath, opts?)`, `installFromBytes(zipBytes, opts?)`, `upgradeFromBytes(zipBytes, opts?)`, `installFromUrl(url, opts?)`, `installFromRepository(id, opts?)`
 - **Lifecycle**: `getExtension(id)`, `listExtensions()`, `enable(id)`, `disable(id)`, `uninstall(id)`, `dispose()`
 - **Assets & Execution**: `getAssetUri(id, path, verifyOnLoad?)`, `readAssetBytes(id, path, verifyOnLoad?)`, `revokeAssetUri(uri)`, `call(extensionId, functionName, input, opts?)`
 - **Host Functions & Config**: `registerHostFunction(name, opts)`, `setPermissionChecker(fn)`, `setExtensionOverride(id, override | null)`, `getResolvedConfig(id?)`

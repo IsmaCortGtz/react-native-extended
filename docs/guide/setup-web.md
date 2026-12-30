@@ -2,6 +2,8 @@
 
 On Web, `react-native-extended` runs the **exact same Rust validator** compiled to WebAssembly (`react-native-extended/wasm`), persists files in **OPFS** with ACID **IndexedDB** transactions, and executes extensions inside an isolated **Web Worker pool**.
 
+For large downloads, the Worker supports constant-RAM streaming via `fetch()` + `ReadableStream` writing chunks straight into OPFS (`FileSystemSyncAccessHandle`), while `rnx-wasm` exposes `validateExtensionZipFromReader` for random-access `Read + Seek` validation without buffering the entire archive in WASM linear memory.
+
 No `SharedArrayBuffer`, `Cross-Origin-Opener-Policy`, or `Cross-Origin-Embedder-Policy` headers are required.
 
 ## 1. Create the Web Extension Manager

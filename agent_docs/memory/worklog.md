@@ -4,6 +4,16 @@ Concise chronological log of sessions and handoffs across agents/models. Add new
 
 ---
 
+## 2026-12-29 — Completed Plan 0004 (streaming native & OPFS downloads, zero HTTP/TLS in Rust)
+- **Summary**:
+  - Added pluggable C++ downloader interface (`cpp/RnxNativeDownloader.h`) and wired `hasNativeDownloader`, `downloadToFile`, and `removeTempFile` through `RnxExtendedBridge.{h,cpp}`, `RnxExtendedTurboModule.cpp`, `src/native/NativeRnxExtended.ts`, and `src/native/runtime.ts`, with unit tests in `cpp/tests/bridge_test.cpp`.
+  - Implemented iOS streaming downloader (`ios/RnxIosDownloader.{h,mm}`) using `NSURLSessionDataDelegate` writing chunks straight to disk and registered it in `ios/RnxExtendedModuleProvider.mm`.
+  - Implemented Android streaming downloader (`android/src/main/java/com/rnxextended/RnxAndroidDownloader.java` + `android/src/main/jni/RnxAndroidDownloaderJni.cpp`) using `HttpURLConnection` (64 KB buffer) and wired it into `android/src/main/jni/CMakeLists.txt`.
+  - Added `validate_zip_reader` in `crates/rnx-wasm/src/bridge.rs` and `validateExtensionZipFromReader` (`Read + Seek` over JS `readAt` callback) in `crates/rnx-wasm/src/lib.rs`, plus Worker-side OPFS streaming download in `src/web/worker/opfsDownload.ts`, `protocol.ts`, and `executor.ts`.
+  - Added `resolveExtensionRelease` in `src/repository.ts`, wired native streaming hooks in `src/adapters.ts`, and added `installFromUrl` + updated `installFromRepository` in `src/manager.ts` with `fetchImpl` fallback and `finally` temp cleanup.
+- **Verification**: `cargo check -p rnx-wasm --target wasm32-unknown-unknown`, `pnpm format`, `pnpm check`, `pnpm test`, and `pnpm test:ffi` (`c_ffi_host PASS`, `bridge_test PASS`) all passed with 0 errors and 0 warnings.
+- **Next step**: Rebuild the Web WASM bundle (`pnpm wasm:build`) if shipping updated JS bindings, and verify end-to-end on real iOS/Android devices.
+
 ## 2026-12-27 — Prepared patch `v0.2.3` (Bridgeless TurboModule fallbacks & TOFU `null` continuity)
 - **Summary**:
   - Confirmed item 1 (eager `web` barrel re-export removed from root entrypoint) was already resolved in local `v0.2.2` (`f11d129`, `349cb27`).

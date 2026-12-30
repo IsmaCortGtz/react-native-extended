@@ -63,12 +63,28 @@ await extensions.installFromRepository("com.example.audio-tools", {
 });
 ```
 
-Before writing anything to disk or OPFS, `installFromRepository()`:
+Before promoting anything into active storage, `installFromRepository()` and `installFromUrl()`:
 
-1. Checks `release.size <= maxZipSize` before opening the HTTP download.
-2. Enforces `Content-Length` and live chunk-by-chunk byte ceilings (`REPO_DOWNLOAD_LIMIT_EXCEEDED`, `1505`).
-3. Verifies exact archive SHA-256 against `release.sha256` (`REPO_PACKAGE_HASH_MISMATCH`, `1506`).
-4. Runs the full streaming ZIP, manifest, SemVer, and Ed25519 signature validator with atomic upgrade and rollback.
+1. Check `release.size <= maxZipSize` before opening the HTTP download.
+2. Stream chunks directly to storage with **zero HTTP/TLS dependencies in Rust** and constant RAM usage:
+   - **iOS**: `NSURLSession` (`NSURLSessionDataDelegate`) streams chunks to a temp file on disk and validates via `installFromFile()`.
+   - **Android**: `java.net.HttpURLConnection` (64 KB buffer via lightweight JNI) streams chunks to a temp file on disk and validates via `installFromFile()`.
+   - **Web**: `fetch()` + `ReadableStream` inside the Web Worker streams chunks to **OPFS** (`FileSystemSyncAccessHandle`), with `validateExtensionZipFromReader` supporting random-access `Read + Seek` validation in `rnx-wasm`.
+   - When a custom `fetchImpl` is passed or native streaming is unavailable, it automatically falls back to `fetch()` + `installFromBytes()`.
+3. Enforce `Content-Length`, live chunk-by-chunk byte ceilings (`REPO_DOWNLOAD_LIMIT_EXCEEDED`, `1505`), and `AbortSignal` cancellation, deleting partial temp files in `finally`.
+4. Verify archive SHA-256 against `release.sha256` (`REPO_PACKAGE_HASH_MISMATCH`, `1506`) on the fallback repository path and run full streaming ZIP, manifest, SemVer, and Ed25519 signature validation with atomic upgrade and rollback.
+
+## Installing Directly from a URL
+
+```ts
+await extensions.installFromUrl("https://cdn.example.com/extensions/audio-tools-1.2.0.zip", {
+  maxZipSize: 50 * 1024 * 1024,
+  signal: controller.signal,
+  onDownloadProgress: ({ receivedBytes, totalBytes }) => {
+    console.log(`Downloading ${receivedBytes}/${totalBytes}`);
+  },
+});
+```
 
 ## Hosting `repository.json`
 
