@@ -170,6 +170,25 @@ class RnxExtendedBridge {
   /** Removes an installed extension from sandbox storage and evicts cached modules. */
   JsonOutcome storageUninstall(const std::string& sandboxRoot, const std::string& extensionId);
 
+  /** Returns `true` if a platform-native streaming HTTP downloader is registered. */
+  bool hasNativeDownloader() const;
+
+  /**
+   * Streams `url` to `destPath` on a background thread using the registered platform downloader
+   * (iOS `NSURLSession` / Android `HttpURLConnection`). Emits `downloadProgress` events via
+   * `onEvent` and respects `abortOperation(operationId)`.
+   */
+  void downloadToFileAsync(
+      const std::string& operationId,
+      const std::string& url,
+      const std::string& destPath,
+      const std::string& optionsJson,
+      ValidationEventHandler onEvent,
+      JsonCompletionHandler onComplete);
+
+  /** Removes a temporary downloaded archive file. Idempotent. */
+  bool removeTempFile(const std::string& path);
+
   /** Invokes an installed extension function on a dedicated Rust worker thread. */
   void invokeInstalledAsync(
       const std::string& operationId,

@@ -1,8 +1,14 @@
 #include "RnxExtendedBridge.h"
 
+#include "RnxNativeDownloader.h"
 #include "include/rnx_ffi.h"
 
+#include <atomic>
+#include <cstdio>
+#include <filesystem>
 #include <mutex>
+#include <sstream>
+#include <thread>
 #include <utility>
 
 namespace rnx {
@@ -54,10 +60,199 @@ Codec codecFromByte(uint8_t value) {
 
 } // namespace
 
+namespace {
+
+std::mutex& downloaderMutex() {
+  static std::mutex mu;
+  return mu;
+}
+
+PlatformDownloaderFn& downloaderStorage() {
+  static PlatformDownloaderFn fn;
+  return fn;
+}
+
+std::string jsonEscape(const std::string& input) {
+  std::string out;
+  out.reserve(input.size() + 8);
+  for (char c : input) {
+    switch (c) {
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\b':
+        out += "\\b";
+        break;
+      case '\f':
+        out += "\\f";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      default:
+        out += c;
+        break;
+    }
+  }
+  return out;
+}
+
+uint64_t extractJsonUInt64(const std::string& json, const std::string& key, uint64_t fallback) {
+  const std::string token = "\"" + key + "\"";
+  const auto pos = json.find(token);
+  if (pos == std::string::npos) {
+    return fallback;
+  }
+  auto colon = json.find(':', pos + token.size());
+  if (colon == std::string::npos) {
+    return fallback;
+  }
+  size_t i = colon + 1;
+  while (i < json.size() && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) {
+    ++i;
+  }
+  if (i >= json.size() || json[i] < '0' || json[i] > '9') {
+    return fallback;
+  }
+  uint64_t val = 0;
+  while (i < json.size() && json[i] >= '0' && json[i] <= '9') {
+    val = val * 10 + static_cast<uint64_t>(json[i] - '0');
+    ++i;
+  }
+  return val;
+}
+
+std::vector<std::pair<std::string, std::string>> extractJsonHeaders(const std::string& json) {
+  std::vector<std::pair<std::string, std::string>> headers;
+  const std::string token = "\"headers\"";
+  const auto pos = json.find(token);
+  if (pos == std::string::npos) {
+    return headers;
+  }
+  auto openBrace = json.find('{', pos + token.size());
+  if (openBrace == std::string::npos) {
+    return headers;
+  }
+  size_t i = openBrace + 1;
+  auto readQuoted = [&](std::string& out) -> bool {
+    while (i < json.size() && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r' || json[i] == ',')) {
+      ++i;
+    }
+    if (i >= json.size() || json[i] != '"') {
+      return false;
+    }
+    ++i;
+    out.clear();
+    while (i < json.size() && json[i] != '"') {
+      if (json[i] == '\\' && i + 1 < json.size()) {
+        ++i;
+        out += json[i];
+      } else {
+        out += json[i];
+      }
+      ++i;
+    }
+    if (i >= json.size()) {
+      return false;
+    }
+    ++i;
+    return true;
+  };
+  while (i < json.size()) {
+    while (i < json.size() && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r' || json[i] == ',')) {
+      ++i;
+    }
+    if (i >= json.size() || json[i] == '}') {
+      break;
+    }
+    std::string k;
+    std::string v;
+    if (!readQuoted(k)) {
+      break;
+    }
+    while (i < json.size() && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) {
+      ++i;
+    }
+    if (i >= json.size() || json[i] != ':') {
+      break;
+    }
+    ++i;
+    if (!readQuoted(v)) {
+      break;
+    }
+    headers.emplace_back(std::move(k), std::move(v));
+  }
+  return headers;
+}
+
+} // namespace
+
+void setPlatformDownloader(PlatformDownloaderFn downloader) {
+  std::lock_guard<std::mutex> lock(downloaderMutex());
+  downloaderStorage() = std::move(downloader);
+}
+
+bool hasPlatformDownloader() {
+  std::lock_guard<std::mutex> lock(downloaderMutex());
+  return static_cast<bool>(downloaderStorage());
+}
+
+std::string formatDownloadErrorJson(
+    const std::string& code,
+    const std::string& message,
+    bool retryable) {
+  return std::string("{\"code\":\"") + jsonEscape(code) +
+      "\",\"message\":\"" + jsonEscape(message) +
+      "\",\"stage\":\"repository-fetch\",\"retryable\":" +
+      (retryable ? "true" : "false") + "}";
+}
+
+DownloadResult runPlatformDownload(
+    const DownloadRequest& request,
+    const DownloadProgressCallback& onProgress) {
+  PlatformDownloaderFn fn;
+  {
+    std::lock_guard<std::mutex> lock(downloaderMutex());
+    fn = downloaderStorage();
+  }
+  if (!fn) {
+    DownloadResult res;
+    res.ok = false;
+    res.errorJson = formatDownloadErrorJson(
+        "RNX_E_UNAVAILABLE",
+        "No platform-native streaming downloader is registered");
+    return res;
+  }
+  return fn(request, onProgress);
+}
+
+bool removeTempFileAtPath(const std::string& path) {
+  if (path.empty()) {
+    return true;
+  }
+  std::string normalized = path;
+  if (normalized.rfind("file://", 0) == 0) {
+    normalized = normalized.substr(7);
+  }
+  std::error_code ec;
+  const bool removed = std::filesystem::remove(normalized, ec);
+  return !ec || removed;
+}
+
 struct RnxExtendedBridge::State {
   RnxRuntimeHandle* runtime = nullptr;
   std::mutex abortsMutex;
   std::unordered_map<std::string, RnxAbortHandle*> activeAborts;
+  std::unordered_map<std::string, std::shared_ptr<std::atomic<bool>>> activeDownloadAborts;
 
   State() : runtime(rnx_runtime_new()) {}
 
@@ -69,6 +264,10 @@ struct RnxExtendedBridge::State {
         rnx_abort_free(kv.second);
       }
       activeAborts.clear();
+      for (auto& kv : activeDownloadAborts) {
+        kv.second->store(true, std::memory_order_release);
+      }
+      activeDownloadAborts.clear();
     }
     if (runtime != nullptr) {
       rnx_runtime_free(runtime);
@@ -101,12 +300,47 @@ struct RnxExtendedBridge::State {
 
   bool triggerAbort(const std::string& operationId) {
     std::lock_guard<std::mutex> lock(abortsMutex);
+    bool found = false;
     auto it = activeAborts.find(operationId);
-    if (it == activeAborts.end()) {
-      return false;
+    if (it != activeAborts.end()) {
+      rnx_abort_trigger(it->second);
+      found = true;
     }
-    rnx_abort_trigger(it->second);
-    return true;
+    auto dit = activeDownloadAborts.find(operationId);
+    if (dit != activeDownloadAborts.end()) {
+      dit->second->store(true, std::memory_order_release);
+      found = true;
+    }
+    return found;
+  }
+
+  std::shared_ptr<std::atomic<bool>> registerDownloadAbort(const std::string& operationId) {
+    auto flag = std::make_shared<std::atomic<bool>>(false);
+    if (operationId.empty()) {
+      return flag;
+    }
+    std::lock_guard<std::mutex> lock(abortsMutex);
+    auto it = activeDownloadAborts.find(operationId);
+    if (it != activeDownloadAborts.end()) {
+      it->second->store(true, std::memory_order_release);
+      it->second = flag;
+    } else {
+      activeDownloadAborts.emplace(operationId, flag);
+    }
+    return flag;
+  }
+
+  void unregisterDownloadAbort(
+      const std::string& operationId,
+      const std::shared_ptr<std::atomic<bool>>& expected) {
+    if (operationId.empty() || !expected) {
+      return;
+    }
+    std::lock_guard<std::mutex> lock(abortsMutex);
+    auto it = activeDownloadAborts.find(operationId);
+    if (it != activeDownloadAborts.end() && it->second == expected) {
+      activeDownloadAborts.erase(it);
+    }
   }
 
   void unregisterAbort(const std::string& operationId, RnxAbortHandle* expected) {
@@ -455,6 +689,84 @@ JsonOutcome RnxExtendedBridge::storageUninstall(
     const std::string& extensionId) {
   return consumeJsonResult(
       rnx_storage_uninstall(sandboxRoot.c_str(), state_->runtime, extensionId.c_str()));
+}
+
+bool RnxExtendedBridge::hasNativeDownloader() const {
+  return hasPlatformDownloader();
+}
+
+void RnxExtendedBridge::downloadToFileAsync(
+    const std::string& operationId,
+    const std::string& url,
+    const std::string& destPath,
+    const std::string& optionsJson,
+    ValidationEventHandler onEvent,
+    JsonCompletionHandler onComplete) {
+  auto abortFlag = state_->registerDownloadAbort(operationId);
+  DownloadRequest req;
+  req.operationId = operationId;
+  req.url = url;
+  req.destPath = destPath;
+  req.maxBytes = extractJsonUInt64(optionsJson, "maxBytes", 0);
+  req.timeoutMs = extractJsonUInt64(optionsJson, "timeoutMs", 30000);
+  req.headers = extractJsonHeaders(optionsJson);
+
+  auto state = state_;
+  std::thread([state,
+               req = std::move(req),
+               abortFlag = std::move(abortFlag),
+               onEvent = std::move(onEvent),
+               onComplete = std::move(onComplete)]() mutable {
+    const auto progressCb = [&](uint64_t receivedBytes, int64_t totalBytes) -> bool {
+      if (abortFlag->load(std::memory_order_acquire)) {
+        return false;
+      }
+      if (req.maxBytes > 0 && receivedBytes > req.maxBytes) {
+        return false;
+      }
+      if (onEvent) {
+        std::ostringstream oss;
+        oss << "{\"type\":\"downloadProgress\",\"progress\":{\"receivedBytes\":"
+            << receivedBytes << ",\"totalBytes\":"
+            << (totalBytes >= 0 ? std::to_string(totalBytes) : "null") << "}}";
+        if (!onEvent(oss.str())) {
+          abortFlag->store(true, std::memory_order_release);
+          return false;
+        }
+      }
+      return true;
+    };
+
+    DownloadResult res = runPlatformDownload(req, progressCb);
+    state->unregisterDownloadAbort(req.operationId, abortFlag);
+
+    if (onComplete) {
+      JsonOutcome out;
+      if (abortFlag->load(std::memory_order_acquire)) {
+        removeTempFileAtPath(req.destPath);
+        out.ok = false;
+        out.json = formatDownloadErrorJson("RNX_E_ABORTED", "Download aborted by caller");
+      } else if (res.ok) {
+        out.ok = true;
+        std::ostringstream oss;
+        oss << "{\"path\":\"" << jsonEscape(req.destPath)
+            << "\",\"bytesWritten\":" << res.bytesWritten
+            << ",\"statusCode\":" << res.statusCode << "}";
+        out.json = oss.str();
+      } else {
+        removeTempFileAtPath(req.destPath);
+        out.ok = false;
+        out.json = res.errorJson.empty()
+            ? formatDownloadErrorJson("RNX_E_NETWORK", "Native download failed", true)
+            : res.errorJson;
+      }
+      onComplete(std::move(out));
+    }
+  }).detach();
+}
+
+bool RnxExtendedBridge::removeTempFile(const std::string& path) {
+  return removeTempFileAtPath(path);
 }
 
 void RnxExtendedBridge::invokeInstalledAsync(

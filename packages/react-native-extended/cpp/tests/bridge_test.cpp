@@ -1,4 +1,5 @@
 #include "../RnxExtendedBridge.h"
+#include "../RnxNativeDownloader.h"
 
 #include <atomic>
 #include <chrono>
@@ -443,6 +444,129 @@ int main(int argc, char** argv) {
     if (!getCommitted.ok || getCommitted.json.find("com.example.demo") == std::string::npos) {
       return fail("storageGet after commitStaged failed: " + getCommitted.json);
     }
+  }
+
+  // 7. Native streaming downloader registration, progress, maxBytes, abort, and cleanup.
+  {
+    const std::string dlPath = corpus + "/cpp-mock-download.zip";
+    rnx::setPlatformDownloader(
+        [](const rnx::DownloadRequest& req,
+           const rnx::DownloadProgressCallback& onProgress) -> rnx::DownloadResult {
+          std::ofstream out(req.destPath, std::ios::binary | std::ios::trunc);
+          if (!out) {
+            rnx::DownloadResult r;
+            r.ok = false;
+            r.errorJson = rnx::formatDownloadErrorJson("RNX_E_IO", "Failed to open dest");
+            return r;
+          }
+          const std::string chunk(1024, 'A');
+          uint64_t written = 0;
+          for (int i = 0; i < 4; ++i) {
+            written += chunk.size();
+            if (req.maxBytes > 0 && written > req.maxBytes) {
+              rnx::DownloadResult r;
+              r.ok = false;
+              r.errorJson = rnx::formatDownloadErrorJson("RNX_E_LIMIT_EXCEEDED", "Too large");
+              return r;
+            }
+            out.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+            if (!onProgress(written, 4096)) {
+              rnx::DownloadResult r;
+              r.ok = false;
+              r.errorJson = rnx::formatDownloadErrorJson("RNX_E_ABORTED", "Aborted");
+              return r;
+            }
+          }
+          out.close();
+          rnx::DownloadResult r;
+          r.ok = true;
+          r.statusCode = 200;
+          r.bytesWritten = written;
+          r.totalBytes = 4096;
+          return r;
+        });
+
+    if (!bridge.hasNativeDownloader()) {
+      return fail("expected hasNativeDownloader() == true");
+    }
+
+    // 7a. Success with progress events.
+    std::atomic<bool> done{false};
+    std::atomic<int> progressEvents{0};
+    rnx::JsonOutcome dlOut;
+    bridge.downloadToFileAsync(
+        "dl-ok",
+        "https://example.com/demo.zip",
+        dlPath,
+        R"({"maxBytes":8192,"timeoutMs":5000})",
+        [&](const std::string& ev) {
+          if (ev.find("\"downloadProgress\"") != std::string::npos) {
+            progressEvents.fetch_add(1);
+          }
+          return true;
+        },
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            dlOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || !dlOut.ok || progressEvents.load() != 4) {
+      return fail("downloadToFileAsync success failed: " + dlOut.json);
+    }
+    if (!bridge.removeTempFile(dlPath)) {
+      return fail("removeTempFile failed");
+    }
+
+    // 7b. maxBytes enforcement removes partial file.
+    done.store(false);
+    bridge.downloadToFileAsync(
+        "dl-too-big",
+        "https://example.com/big.zip",
+        dlPath,
+        R"({"maxBytes":2048,"timeoutMs":5000})",
+        nullptr,
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            dlOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || dlOut.ok || dlOut.json.find("RNX_E_LIMIT_EXCEEDED") == std::string::npos) {
+      return fail("downloadToFileAsync maxBytes failed: " + dlOut.json);
+    }
+    if (std::ifstream(dlPath).good()) {
+      return fail("partial temp file was not cleaned up on maxBytes error");
+    }
+
+    // 7c. Abort via event callback returning false.
+    done.store(false);
+    progressEvents.store(0);
+    bridge.downloadToFileAsync(
+        "dl-abort",
+        "https://example.com/abort.zip",
+        dlPath,
+        R"({"maxBytes":8192,"timeoutMs":5000})",
+        [&](const std::string&) {
+          return progressEvents.fetch_add(1) == 0; // abort on 2nd chunk
+        },
+        [&](rnx::JsonOutcome out) {
+          jsLoop.invokeAsync([&, out = std::move(out)]() mutable {
+            dlOut = std::move(out);
+            done.store(true);
+          });
+        });
+    jsLoop.drainUntil([&] { return done.load(); });
+    if (!done.load() || dlOut.ok || dlOut.json.find("RNX_E_ABORTED") == std::string::npos) {
+      return fail("downloadToFileAsync abort failed: " + dlOut.json);
+    }
+    if (std::ifstream(dlPath).good()) {
+      return fail("partial temp file was not cleaned up on abort");
+    }
+
+    rnx::setPlatformDownloader(nullptr);
   }
 
   std::cout << "bridge_test PASS\n";

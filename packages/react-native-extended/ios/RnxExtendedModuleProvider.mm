@@ -1,5 +1,6 @@
 #import "RnxExtendedModuleProvider.h"
 
+#import "RnxIosDownloader.h"
 #import "../cpp/RnxExtendedTurboModule.h"
 
 #if __has_include(<ReactCommon/CxxTurboModuleUtils.h>)
@@ -36,6 +37,7 @@
 
 + (std::shared_ptr<facebook::react::TurboModule>)
     createTurboModuleWithJSInvoker:(std::shared_ptr<facebook::react::CallInvoker>)jsInvoker {
+  rnx::registerIosPlatformDownloader();
   NSString *sandbox = [self defaultSandboxRoot];
   return std::make_shared<rnx::RnxExtendedTurboModule>(
       std::move(jsInvoker),

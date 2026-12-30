@@ -125,6 +125,119 @@ RnxExtendedTurboModule::RnxExtendedTurboModule(
         return String::createFromUtf8(rt, mod.resolvedSandboxRoot());
       }};
 
+  methodMap_["hasNativeDownloader"] = MethodMetadata{
+      0,
+      [](Runtime&, TurboModule& self, const Value*, size_t) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        return Value(mod.bridge_->hasNativeDownloader());
+      }};
+
+  methodMap_["removeTempFile"] = MethodMetadata{
+      1,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 1 || !args[0].isString()) {
+          return Value(false);
+        }
+        return Value(mod.bridge_->removeTempFile(args[0].asString(rt).utf8(rt)));
+      }};
+
+  methodMap_["downloadToFile"] = MethodMetadata{
+      4,
+      [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {
+        auto& mod = static_cast<RnxExtendedTurboModule&>(self);
+        if (count < 4) {
+          throw facebook::jsi::JSError(rt, "downloadToFile expects 4 arguments");
+        }
+        const std::string opId = args[0].asString(rt).utf8(rt);
+        const std::string url = args[1].asString(rt).utf8(rt);
+        const std::string destPath = args[2].asString(rt).utf8(rt);
+        const std::string optionsJson = args[3].isString() ? args[3].asString(rt).utf8(rt) : "{}";
+        auto bridge = mod.bridge_;
+        auto dispatchers = mod.dispatchers_;
+        auto invoker = mod.jsInvoker_;
+
+        auto promiseCtor = rt.global().getPropertyAsFunction(rt, "Promise");
+        return promiseCtor.callAsConstructor(
+            rt,
+            Function::createFromHostFunction(
+                rt,
+                facebook::jsi::PropNameID::forAscii(rt, "downloadExecutor"),
+                2,
+                [bridge, dispatchers, invoker, opId, url, destPath, optionsJson](
+                    Runtime& innerRt,
+                    const Value&,
+                    const Value* pArgs,
+                    size_t) -> Value {
+                  auto resolve =
+                      std::make_shared<Function>(pArgs[0].asObject(innerRt).asFunction(innerRt));
+                  auto reject =
+                      std::make_shared<Function>(pArgs[1].asObject(innerRt).asFunction(innerRt));
+                  std::weak_ptr<DispatchersState> weakDispatchers = dispatchers;
+                  bridge->downloadToFileAsync(
+                      opId,
+                      url,
+                      destPath,
+                      optionsJson,
+                      [weakDispatchers, invoker, opId](const std::string& eventJson) {
+                        auto d = weakDispatchers.lock();
+                        if (!d || !invoker) {
+                          return true;
+                        }
+                        std::shared_ptr<Function> cb;
+                        {
+                          std::lock_guard<std::mutex> lock(d->mutex);
+                          if (d->disposed) {
+                            return true;
+                          }
+                          cb = d->validationEventDispatcher;
+                        }
+                        if (cb) {
+                          invoker->invokeAsync(
+                              [weakDispatchers, cb, opId, eventJson](Runtime& jsRt) {
+                                auto state = weakDispatchers.lock();
+                                if (!state) {
+                                  return;
+                                }
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                                cb->call(
+                                    jsRt,
+                                    String::createFromUtf8(jsRt, opId),
+                                    String::createFromUtf8(jsRt, eventJson));
+                              });
+                        }
+                        return true;
+                      },
+                      [weakDispatchers, invoker, resolve, reject](JsonOutcome out) {
+                        if (!invoker) {
+                          return;
+                        }
+                        invoker->invokeAsync(
+                            [weakDispatchers, resolve, reject, out = std::move(out)](Runtime& jsRt) {
+                              auto state = weakDispatchers.lock();
+                              if (!state) {
+                                return;
+                              }
+                              {
+                                std::lock_guard<std::mutex> lock(state->mutex);
+                                if (state->disposed) {
+                                  return;
+                                }
+                              }
+                              if (out.ok) {
+                                resolve->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              } else {
+                                reject->call(jsRt, String::createFromUtf8(jsRt, out.json));
+                              }
+                            });
+                      });
+                  return Value::undefined();
+                }));
+      }};
+
   methodMap_["setHostCallDispatcher"] = MethodMetadata{
       1,
       [](Runtime& rt, TurboModule& self, const Value* args, size_t count) -> Value {

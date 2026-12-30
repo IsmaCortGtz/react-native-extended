@@ -13,6 +13,14 @@ export interface NativeInvokeResultWire {
 export interface RnxNativeModuleSpec {
   getCoreVersion(): string;
   getDefaultSandboxRoot(): string;
+  hasNativeDownloader?(): boolean;
+  downloadToFile?(
+    operationId: string,
+    url: string,
+    destPath: string,
+    optionsJson: string,
+  ): Promise<string>;
+  removeTempFile?(path: string): boolean;
   setHostCallDispatcher(
     dispatcher: ((callId: number, metaJson: string, payload: ArrayBuffer) => void) | null,
   ): void;

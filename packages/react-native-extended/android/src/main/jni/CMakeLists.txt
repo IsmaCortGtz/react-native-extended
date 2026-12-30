@@ -22,6 +22,7 @@ find_package(fbjni REQUIRED CONFIG)
 add_library(rnx_extended_cxxmodule SHARED
   "${RNX_CPP_DIR}/RnxExtendedBridge.cpp"
   "${RNX_CPP_DIR}/RnxExtendedTurboModule.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/RnxAndroidDownloaderJni.cpp"
 )
 
 target_compile_features(rnx_extended_cxxmodule PRIVATE cxx_std_20)

@@ -15,6 +15,7 @@ import {
   type ValidationLimits,
   type VerifyOnLoad,
 } from "../types.js";
+import type { DownloadProgress } from "../repository.js";
 import { getNativeRnxModule, type RnxNativeModuleSpec } from "./NativeRnxExtended.js";
 import { NativeStorageBackend } from "./storage.js";
 
@@ -93,6 +94,10 @@ export class NativeExtensionRuntime {
   private readonly defaultLimits: RuntimeLimits;
   private readonly hostFunctions = new Map<string, RegisteredHostEntry>();
   private readonly activeCallbacks = new Map<string, ValidationCallbacks>();
+  private readonly activeDownloadCallbacks = new Map<
+    string,
+    (progress: DownloadProgress, abort: () => void) => void
+  >();
   private permissionChecker?: PermissionCheckFn;
   private opSeq = 0;
 
@@ -373,21 +378,115 @@ export class NativeExtensionRuntime {
     return this.storage.uninstall(extensionId);
   }
 
+  hasNativeDownloader(): boolean {
+    return (
+      typeof this.nativeModule.downloadToFile === "function" &&
+      (this.nativeModule.hasNativeDownloader?.() ?? false)
+    );
+  }
+
+  async downloadToTempFile(
+    url: string,
+    options: {
+      maxBytes?: number;
+      timeoutMs?: number;
+      headers?: Record<string, string>;
+      signal?: AbortSignal;
+      onDownloadProgress?: (progress: DownloadProgress, abort: () => void) => void;
+    } = {},
+  ): Promise<{ path: string; bytesWritten: number; statusCode: number }> {
+    const downloadToFile = this.nativeModule.downloadToFile;
+    if (typeof downloadToFile !== "function" || !this.hasNativeDownloader()) {
+      throw RnxError.create(
+        "INTERNAL_ERROR",
+        1999,
+        "repository",
+        "Platform-native streaming downloader is unavailable",
+      );
+    }
+    this.opSeq += 1;
+    const opId = `dl-${this.opSeq}`;
+    const sandbox = this.nativeModule.getDefaultSandboxRoot();
+    const destPath = `${sandbox.replace(/\/+$/, "")}/downloads/${opId}.zip`;
+    if (options.onDownloadProgress) {
+      this.activeDownloadCallbacks.set(opId, options.onDownloadProgress);
+    }
+    const onAbort = () => {
+      this.nativeModule.abortOperation(opId);
+    };
+    if (options.signal) {
+      if (options.signal.aborted) {
+        this.activeDownloadCallbacks.delete(opId);
+        throw RnxError.create(
+          "OPERATION_ABORTED",
+          1401,
+          "repository",
+          "Download aborted before starting",
+        );
+      }
+      options.signal.addEventListener("abort", onAbort, { once: true });
+    }
+    try {
+      const json = await downloadToFile(
+        opId,
+        url,
+        destPath,
+        JSON.stringify({
+          maxBytes: options.maxBytes ?? 0,
+          timeoutMs: options.timeoutMs ?? 30_000,
+          headers: options.headers ?? {},
+        }),
+      );
+      return JSON.parse(json) as { path: string; bytesWritten: number; statusCode: number };
+    } catch (err) {
+      this.removeTempFile(destPath);
+      throw RnxError.fromUnknown(err, `Failed downloading '${url}'`);
+    } finally {
+      this.activeDownloadCallbacks.delete(opId);
+      if (options.signal) {
+        options.signal.removeEventListener("abort", onAbort);
+      }
+    }
+  }
+
+  removeTempFile(path: string): void {
+    this.nativeModule.removeTempFile?.(path);
+  }
+
   dispose(): void {
     this.activeCallbacks.clear();
+    this.activeDownloadCallbacks.clear();
     this.nativeModule.setHostCallDispatcher(null);
     this.nativeModule.setValidationEventDispatcher(null);
     this.storage.dispose();
   }
 
   private handleValidationEvent(operationId: string, eventJson: string): void {
+    const abort = () => {
+      this.nativeModule.abortOperation(operationId);
+    };
+    const dlCallback = this.activeDownloadCallbacks.get(operationId);
+    if (dlCallback) {
+      const parsed = JSON.parse(eventJson) as {
+        type: string;
+        progress?: { receivedBytes: number; totalBytes: number | null };
+      };
+      if (parsed.type === "downloadProgress" && parsed.progress) {
+        dlCallback(
+          {
+            receivedBytes: parsed.progress.receivedBytes,
+            totalBytes: parsed.progress.totalBytes ?? parsed.progress.receivedBytes,
+          },
+          abort,
+        );
+      }
+      return;
+    }
+
     const callbacks = this.activeCallbacks.get(operationId);
     if (!callbacks) {
       return;
     }
-    const abort = () => {
-      this.nativeModule.abortOperation(operationId);
-    };
     const event = JSON.parse(eventJson) as
       | { type: "manifest"; manifest: Manifest; signature: SignatureVerification }
       | { type: "entry"; entry: Parameters<NonNullable<ValidationCallbacks["onEntry"]>>[0] }
